@@ -1282,6 +1282,93 @@ describe('HandlebarsEmailRenderer', () => {
     });
   });
 
+  describe('sales request', () => {
+    /** The request of Atelier Nord from the contract example, with every optional member given. */
+    const atelierNord = {
+      organizationId: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b2f',
+      eventId: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61',
+      eventVersion: 1,
+      salesRequestId: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d60',
+      requesterType: 'user',
+      requesterId: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
+      submittedAt: new Date('2026-11-24T10:15:00Z'),
+      plan: 'enterprise',
+      currentPlan: 'team',
+      seatQuantity: 25,
+      seatsInUse: 18,
+      teamSize: 1_200,
+      message: 'We plan to roll out Sprint 14 to <b>every</b> team.\nCan we talk?',
+      contactEmail: 'achats@ateliernord.fr',
+      requesterEmail: 'camille.martin@ateliernord.fr',
+      replyTo: 'achats@ateliernord.fr',
+    } as const;
+
+    it('lists every member of the request in English, in both parts', () => {
+      const email = renderer.renderSalesRequest(atelierNord);
+
+      expect(email.subject).toBe('New sales request for the enterprise plan');
+      expect(email.subject.length).toBeLessThanOrEqual(60);
+      expect(email.html).toContain('lang="en"');
+      for (const line of [
+        'Reply to this e-mail to answer achats@ateliernord.fr.',
+        'Organization: 019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b2f',
+        'Current plan: team',
+        'Requested plan: enterprise',
+        'Seats billed: 25',
+        'Seats in use: 18',
+        'Expected team size: 1,200',
+        'Contact address: achats@ateliernord.fr',
+        'Account address: camille.martin@ateliernord.fr',
+        'Requested by: user 019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
+        'Submitted at: 2026-11-24 10:15 UTC',
+        'Sales request: 019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d60',
+        'Event: 019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61, version 1, occurred at 2026-11-24T10:15:00.000Z',
+        'We plan to roll out Sprint 14 to <b>every</b> team.\nCan we talk?',
+      ]) {
+        expect(email.text).toContain(line);
+      }
+      expect(visibleTextOf(email.html)).toContain('1,200');
+      expect(email.html).not.toContain('{{');
+      expect(email.text).not.toContain('{{');
+    });
+
+    it('escapes the message of the requester in the HTML part', () => {
+      const email = renderer.renderSalesRequest(atelierNord);
+
+      expect(email.html).not.toContain('<b>every</b>');
+      expect(email.html).toContain('&lt;b&gt;every&lt;/b&gt;');
+    });
+
+    it('reads "Not given" for the members the requester left out', () => {
+      const email = renderer.renderSalesRequest({
+        ...atelierNord,
+        seatQuantity: null,
+        teamSize: null,
+        message: null,
+        contactEmail: null,
+        replyTo: 'camille.martin@ateliernord.fr',
+      });
+
+      expect(email.text).toContain('Seats billed: No paid subscription');
+      expect(email.text).toContain('Expected team size: Not given');
+      expect(email.text).toContain('Contact address: Not given');
+      expect(email.text).toMatch(/Message:\r?\nNot given/u);
+      expect(email.text).toContain('Reply to this e-mail to answer camille.martin@ateliernord.fr.');
+    });
+
+    it('says so when the request carries no address to answer', () => {
+      const email = renderer.renderSalesRequest({
+        ...atelierNord,
+        contactEmail: null,
+        requesterEmail: null,
+        replyTo: null,
+      });
+
+      expect(email.text).toContain('The request carries no address to answer.');
+      expect(email.text).not.toContain('Reply to this e-mail');
+    });
+  });
+
   describe('loading', () => {
     let folder: string;
 

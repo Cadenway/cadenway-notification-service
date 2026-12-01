@@ -16,7 +16,8 @@ mockup or new copy in its style, plus a notice for organization quotas:
   deux étapes activée" and, as new copy, its deactivation, a replaced authenticator app,
   regenerated backup codes, and a security key added or removed;
 - a generic activity notice, with an authorized count and no private task content;
-- a quota notice for the current administrators of an organization when usage reaches 80%.
+- a quota notice for the current administrators of an organization when usage reaches 80%;
+- an English e-mail to the sales mailbox for each Enterprise sales request (new copy, `sales-request`).
 
 It owns the send logs of these e-mails, the content of the ones not sent yet, their templates and
 their jobs. It does not own the codes and reset links (identity-service issues, hashes and checks
@@ -26,12 +27,13 @@ with later phases.
 
 ## Public entry points
 
-| Entry point                                   | Consumers                                  |
-| --------------------------------------------- | ------------------------------------------ |
-| `email.module`                                | activity-digests, quota-alerts, site-forms |
-| `public/activity-notice/send-activity-notice` | activity-digests                           |
-| `public/quota-alert/send-quota-alert-email`   | quota-alerts                               |
-| `public/site-contact/send-site-contact-email` | site-forms                                 |
+| Entry point                                     | Consumers                                                  |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| `email.module`                                  | activity-digests, quota-alerts, sales-requests, site-forms |
+| `public/activity-notice/send-activity-notice`   | activity-digests                                           |
+| `public/quota-alert/send-quota-alert-email`     | quota-alerts                                               |
+| `public/sales-request/send-sales-request-email` | sales-requests                                             |
+| `public/site-contact/send-site-contact-email`   | site-forms                                                 |
 
 `EmailModule` exports `SendActivityNotice` for the activity delivery job. Activity Digests
 owns preferences and current authorization checks, and records the send outcome.
@@ -39,6 +41,10 @@ Quota Alerts owns the recipient checks and jobs for `SendQuotaAlertEmail`; Email
 Site Forms owns support submission storage and jobs. Email submits the plain-text message through
 the shared SMTP transport with a server-controlled subject, From and recipient. The visitor address
 is used only as Reply-To. The UUID of the submission supplies the stable Message-ID.
+Sales Requests owns the stored request, its jobs and its retention for `SendSalesRequestEmail`;
+Email renders the `sales-request` template and sends it to the mailbox the caller passes, with the
+caller's reply address as `Reply-To` (`OutgoingEmail.replyTo`) and `sales-<delivery id>` as the
+stable Message-ID.
 
 ## Owned tables
 
@@ -298,7 +304,8 @@ send the invitation again.
   implicit TLS on port 465 and mandatory STARTTLS elsewhere, with certificate verification.
   The explicit `SMTP_ALLOW_INSECURE_LOCAL` exception is limited to unauthenticated Mailpit or
   loopback relays in development or tests. The transport allows no file or URL access and has no logger. An SMTP error
-  leaves as `EmailNotSentError` with its codes only.
+  leaves as `EmailNotSentError` with its codes only, also in its `diagnostic`, which Sales Requests
+  stores as the failure code of a refused sales e-mail.
 - **Tables without organization.** The two code tables and the two security tables belong to
   accounts: no `organization_id`, and a policy that admits the system runner only, forced. The
   pending tables are keyed by their delivery and written once, so they have no `id`, `version` or

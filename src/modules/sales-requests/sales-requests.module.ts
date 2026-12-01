@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+
+import { EmailModule } from '../email/email.module.js';
+import { eraseSalesRequestsHandlerProvider } from './composition/providers/adapters/retention/erase-sales-requests-handler.provider.js';
+import { salesRequestRuntimeProvider } from './composition/providers/adapters/sales/sales-request-runtime.provider.js';
+
+/**
+ * E-mails each Enterprise sales request of billing-service to the sales mailbox of the
+ * configuration (`SALES_CONTACT_EMAIL`), and erases it 30 days after the outcome. See its
+ * `MODULE.md`.
+ */
+@Module({
+  imports: [EmailModule],
+  providers: [salesRequestRuntimeProvider, eraseSalesRequestsHandlerProvider],
+})
+export class SalesRequestsModule {}

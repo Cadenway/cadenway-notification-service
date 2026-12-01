@@ -136,6 +136,7 @@ const serviceTables = [
   'reminder_authorization_attempts',
   'reminder_generations',
   'reminders',
+  'sales_request_emails',
   'security_email_deliveries',
   'site_contact_receipts',
   'site_contact_submissions',
@@ -143,7 +144,7 @@ const serviceTables = [
 ] as const;
 
 /** The migrations of the service, all applied by the migrator. */
-const migrationCount = 14;
+const migrationCount = 15;
 
 const inboxCursorIndex = 'inbox_notifications_unread_subject_cursor_index';
 
@@ -1015,6 +1016,7 @@ describe('notification-service wiring', () => {
       },
       { relname: 'reminder_generations', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'reminders', relrowsecurity: true, relforcerowsecurity: true },
+      { relname: 'sales_request_emails', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'security_email_deliveries', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'site_contact_receipts', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'site_contact_submissions', relrowsecurity: true, relforcerowsecurity: true },
@@ -1076,6 +1078,10 @@ describe('notification-service wiring', () => {
         policyname: 'reminder_generations_organization_isolation',
       },
       { tablename: 'reminders', policyname: 'reminders_organization_isolation' },
+      {
+        tablename: 'sales_request_emails',
+        policyname: 'sales_request_emails_organization_isolation',
+      },
       {
         tablename: 'security_email_deliveries',
         policyname: 'security_email_deliveries_system_access',

@@ -34,6 +34,18 @@ export interface OutgoingEmail extends RenderedEmail {
   readonly to: { readonly address: string; readonly name: string };
 
   /**
+   * Property replyTo
+   *
+   * @description
+   * Address the answer goes to (`Reply-To`), when it is not the sender; absent for every e-mail
+   * that expects no answer. Personal data, never logged.
+   *
+   * @type {string | undefined}
+   * @readonly
+   */
+  readonly replyTo?: string;
+
+  /**
    * Property unsubscribe
    *
    * @description

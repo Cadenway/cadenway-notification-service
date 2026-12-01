@@ -36,6 +36,8 @@ import { sendActivityNoticeProvider } from './composition/providers/use-cases/ac
 import { SendActivityNotice } from './application/use-cases/commands/activity-notice/send-activity-notice/send-activity-notice.use-case.js';
 import { SendQuotaAlertEmail } from './application/use-cases/commands/quota-alert/send-quota-alert-email/send-quota-alert-email.use-case.js';
 import { sendQuotaAlertEmailProvider } from './composition/providers/use-cases/quota-alert/send-quota-alert-email.provider.js';
+import { SendSalesRequestEmail } from './application/use-cases/commands/sales-request/send-sales-request-email/send-sales-request-email.use-case.js';
+import { sendSalesRequestEmailProvider } from './composition/providers/use-cases/sales-request/send-sales-request-email.provider.js';
 import { EMAIL_SENDER } from './composition/tokens/code-email/email-sender.token.js';
 import type { SiteContactEmailSender } from './application/ports/outbound/smtp/site-contact/site-contact-email-sender.port.js';
 import { SendSiteContactEmail } from './application/use-cases/commands/site-contact/send-site-contact-email/send-site-contact-email.use-case.js';
@@ -101,12 +103,13 @@ import { SendSiteContactEmail } from './application/use-cases/commands/site-cont
     expireSecurityEmailsHandlerProvider,
     sendActivityNoticeProvider,
     sendQuotaAlertEmailProvider,
+    sendSalesRequestEmailProvider,
     {
       provide: SendSiteContactEmail,
       inject: [EMAIL_SENDER],
       useFactory: (sender: SiteContactEmailSender) => new SendSiteContactEmail(sender),
     },
   ],
-  exports: [SendActivityNotice, SendQuotaAlertEmail, SendSiteContactEmail],
+  exports: [SendActivityNotice, SendQuotaAlertEmail, SendSiteContactEmail, SendSalesRequestEmail],
 })
 export class EmailModule {}

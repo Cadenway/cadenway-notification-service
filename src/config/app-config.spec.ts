@@ -77,7 +77,21 @@ describe('appConfigSchema', () => {
     expect(dormant.IDENTITY_SERVICE_URL).toBeUndefined();
     expect(dormant.SMTP_ALLOW_INSECURE_LOCAL).toBe(true);
     expect(dormant.INTERNAL_TOKEN_PRIVATE_JWK).toBeUndefined();
+    expect(dormant.SALES_CONTACT_EMAIL).toBeUndefined();
     expect(() => loadConfig(migrationConfigSchema, example)).not.toThrow();
+  });
+
+  it('reads the sales mailbox, leaves it unset when empty, and refuses a non-address', () => {
+    expect(
+      loadConfig(appConfigSchema, { ...complete, SALES_CONTACT_EMAIL: 'sales@cadenway.localhost' })
+        .SALES_CONTACT_EMAIL,
+    ).toBe('sales@cadenway.localhost');
+    expect(
+      loadConfig(appConfigSchema, { ...complete, SALES_CONTACT_EMAIL: '' }).SALES_CONTACT_EMAIL,
+    ).toBeUndefined();
+    expect(() =>
+      loadConfig(appConfigSchema, { ...complete, SALES_CONTACT_EMAIL: 'sales team' }),
+    ).toThrow(/SALES_CONTACT_EMAIL/u);
   });
 
   it('allows plaintext Mailpit only with an explicit local development exception', () => {

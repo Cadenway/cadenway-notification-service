@@ -1,5 +1,6 @@
+import { RESTRICTED_EVENT_NAMES as BILLING_RESTRICTED_EVENT_NAMES } from '@cadenway/contracts/events/billing-service';
 import {
-  RESTRICTED_EVENT_NAMES,
+  RESTRICTED_EVENT_NAMES as IDENTITY_RESTRICTED_EVENT_NAMES,
   SESSION_OPENED_ON_NEW_DEVICE_V1,
   USER_DELETION_CANCELLED_V1,
   USER_DELETION_SCHEDULED_V1,
@@ -32,6 +33,7 @@ import { NotificationPreferencesModule } from './modules/notification-preference
 import { PlatformModule } from './modules/platform/platform.module.js';
 import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { QuotaAlertsModule } from './modules/quota-alerts/quota-alerts.module.js';
+import { SalesRequestsModule } from './modules/sales-requests/sales-requests.module.js';
 
 /**
  * Class AppModule
@@ -60,8 +62,10 @@ import { QuotaAlertsModule } from './modules/quota-alerts/quota-alerts.module.js
  *   (`restrictedDeadLetterPayload: 'drop'`, the default of the kit, stated here on purpose): its
  *   body may hold a single-use code or a reset token, which would otherwise stay 30 days in
  *   `EVENTS_DLQ`. `restrictedEvents` lists `RESTRICTED_EVENT_NAMES` of the identity-service events
- *   of `@cadenway/contracts` (`one-time-code.issued.v1`, `password-reset-link.issued.v1`): their
- *   consumers read `EVENTS_RESTRICTED` on `restricted.<name>`. Inbox publishes redacted
+ *   of `@cadenway/contracts` (`one-time-code.issued.v1`, `password-reset-link.issued.v1`) and of
+ *   the billing-service events (`sales-request.submitted.v1`, whose payload holds the requester's
+ *   addresses and message): their consumers read `EVENTS_RESTRICTED` on `restricted.<name>`, and
+ *   their dead letters keep no body. Inbox publishes redacted
  *   delivery authorization requests and notification-created facts on `EVENTS`.
  * - `OutboxModule`: the outbox writer, the PostgreSQL deduplicator and the relay, which polls
  *   `outbox_events` every second in a system transaction and publishes the pending rows. It runs in
@@ -107,7 +111,7 @@ import { QuotaAlertsModule } from './modules/quota-alerts/quota-alerts.module.js
         manageStreams: false,
         deadLetterWorker: true,
         restrictedDeadLetterPayload: 'drop',
-        restrictedEvents: RESTRICTED_EVENT_NAMES,
+        restrictedEvents: [...IDENTITY_RESTRICTED_EVENT_NAMES, ...BILLING_RESTRICTED_EVENT_NAMES],
         deadLetterPayloadDropEvents: [
           INVITATION_ISSUED_V1,
           SESSION_OPENED_ON_NEW_DEVICE_V1,
@@ -142,6 +146,7 @@ import { QuotaAlertsModule } from './modules/quota-alerts/quota-alerts.module.js
     InboxModule,
     RemindersModule,
     QuotaAlertsModule,
+    SalesRequestsModule,
   ],
 })
 export class AppModule {
