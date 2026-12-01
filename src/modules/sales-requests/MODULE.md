@@ -18,6 +18,9 @@ None.
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `sales_request_emails` | One row per event (unique `(organization_id, event_id)`): every member of the payload, the contact and account addresses and the message included, the delivery `status` and `settled_at` | `organization_id` of the event, first in its unique index; organization policy of the kit, forced |
 
+The row also keeps the `job_id` of its delivery, `sending_at` while an attempt owns it, and the
+sanitized `failure_code` of its last failure.
+
 Created by `migrations/0014_sales_request_emails.sql`, which forces row-level security by hand.
 The two partial indexes serve the system sweep only. The jobs live in the `pgboss` schema.
 
@@ -53,30 +56,43 @@ its exact name before the address is set (the four subjects of `compose.dev.yaml
 - The addresses and the message never reach a log line, a job payload or an error message: the
   job carries the delivery id only, every log carries ids only, and a failed attempt throws a
   fixed message.
-- One e-mail per event id: the deduplicator and the unique `(organization_id, event_id)` keep
-  one row, and the job's occurrence key is the row id. SMTP delivery is at least once, with a
-  Message-ID derived from the row id.
+- One row per event id: the deduplicator and the unique `(organization_id, event_id)` keep one
+  row, and the job's occurrence key is the row id; the row keeps its `job_id`.
+- At most one SMTP submission per row: an attempt claims the row (`pending` to `sending`,
+  committed) before it calls SMTP. A refusal SMTP answered returns it to `pending` (or `failed` on
+  the last attempt). An attempt that ends after the claim without settling it (crash, lost write
+  of `sent`, expired attempt) leaves `sending`: the next attempt, or the sweep once the job is
+  over, settles it `unconfirmed` and never sends it again. The Message-ID is `sales-<row id>`, so
+  a copy a mail relay retried on its own is recognizable as the same e-mail. A late `sent` from an
+  attempt still running replaces `unconfirmed`.
+- `failure_code` keeps the SMTP codes of the last refusal (`EmailNotSentError.diagnostic`), the
+  error class, `aborted`, `job-ended` or `unconfirmed`: a check constraint admits letters, digits
+  and `_., -` only, so no address or reply text is stored.
 - The e-mail goes to `SALES_CONTACT_EMAIL` only, with `Reply-To` set to `contactEmail`, or to
   `requesterEmail` when it is `null` (`salesRequestReplyAddress`); a request with neither carries
   no `Reply-To`.
-- A request is kept until its delivery is `sent` or `failed`, then erased 30 days after that
-  outcome (`settled_at`), never while it is `pending` (`salesRequestRetention`).
-- A delivery still `pending` 48 hours after it was recorded has definitively failed: its job waits
-  a day at most and retries within about 15 minutes, so no attempt is still running.
+- A request is kept until its delivery is `sent`, `failed` or `unconfirmed`, then erased 30 days
+  after that outcome (`settled_at`), never while it is `pending` or `sending`
+  (`salesRequestRetention`).
+- The sweep settles a `pending` or `sending` row only when its job can no longer run: pg-boss
+  holds no `created`, `retry` or `active` job with its `job_id` in `email.send-sales-request`. A row
+  whose job still waits or retries stays open, however old.
 
 ## Transactions
 
 - The event handler runs in the deduplicator's tenant transaction; `RecordSalesRequest` joins it
   through `SalesRequestUnitOfWork`, so the processed id, the row and its job commit together.
-- `email.send-sales-request` runs in the organization the service recorded with the job: it reads
-  the pending row in a short tenant transaction, sends outside any transaction unless pg-boss
-  gave up on the attempt, then settles the row `sent` in another. Five attempts, from 30 seconds
-  apart up to 10 minutes, 120 seconds each; the last failure settles the row `failed` and the job
-  moves to its dead-letter queue, which holds the delivery id only.
+- `email.send-sales-request` runs in the organization the service recorded with the job: it
+  claims the row in a short tenant transaction, sends outside any transaction unless pg-boss gave
+  up on the attempt, then settles the row in another. Five attempts, from 30 seconds apart up to
+  10 minutes, 120 seconds each; a refused attempt fails the job with a warning carrying
+  `failureCode`, the last one settles the row `failed` and the job moves to its dead-letter queue,
+  which holds the delivery id only. An `unconfirmed` row completes the job with a warning.
 - `sales-request.erase` (`EraseSalesRequests`, every hour in UTC) runs two bounded system
-  transactions across organizations, the only reads outside a tenant transaction: it settles
-  `failed` up to 500 overdue pending rows, then deletes up to 500 rows settled more than 30 days
-  ago, both with `for update skip locked`. It runs whether or not the mailbox is configured.
+  transactions across organizations, the only reads outside a tenant transaction: it settles up
+  to 500 open rows whose job can no longer run (`pending` to `failed` with `job-ended`, `sending`
+  to `unconfirmed`), then deletes up to 500 rows settled more than 30 days ago, both with
+  `for update skip locked`. It runs whether or not the mailbox is configured.
 
 ## Decisions
 
@@ -89,6 +105,16 @@ its exact name before the address is set (the four subjects of `compose.dev.yaml
   template `sales-request` is new English copy listing every member of the payload, the
   organization by its id (the contract carries no name and asks for no other lookup), the time in
   UTC, and "Not given" for a `null` member.
-- **Operator recovery.** A `failed` request is not retried: the operator reads the dead-letter
-  delivery id and the warning of the sweep, checks SMTP, and finds the request by its
-  `salesRequestId`, which billing-service also keeps for 30 days after publishing it.
+- **At most once over at least once.** A sales request is not urgent and a duplicate reaches a
+  person, so an uncertain delivery is reported `unconfirmed` rather than sent again; the remaining
+  gap is an e-mail SMTP accepted while its `sent` write was lost, which reads `unconfirmed` though
+  it arrived.
+- **Job state from pg-boss.** `@cadenway/nest-jobs` exposes no job state, so the sweep reads
+  `pgboss.job` by the queue and the stored `job_id` (its primary key), read-only. Replace it with a
+  kit API once one exists.
+- **English e-mail with its trace.** It also names the event id and its `occurredAt`, so the
+  sales team and operators can tie an e-mail to its event.
+- **Operator recovery.** A `failed` or `unconfirmed` request is not retried: the operator reads
+  the dead-letter delivery id, the warning with its `failureCode` or the sweep's counts, checks
+  SMTP and the sales mailbox, and finds the request by its `salesRequestId`, which billing-service
+  also keeps for 30 days after publishing it.

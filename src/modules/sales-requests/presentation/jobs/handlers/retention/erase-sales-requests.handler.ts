@@ -42,10 +42,13 @@ export class EraseSalesRequestsHandler implements OnApplicationBootstrap {
       throw new Error('Invalid sales request sweep job.');
     }
     job.signal.throwIfAborted();
-    const { failed, erased } = await this.erase.execute();
-    if (failed > 0) {
-      // Requests that never reached the sales team: the operator checks the send queue and SMTP.
-      this.logger.warn({ failed, jobId: job.id }, 'sales requests failed after their deadline');
+    const { failed, unconfirmed, erased } = await this.erase.execute();
+    if (failed > 0 || unconfirmed > 0) {
+      // Requests whose job ended without settling them: the operator checks the queue and SMTP.
+      this.logger.warn(
+        { failed, unconfirmed, jobId: job.id },
+        'sales requests settled after their job ended',
+      );
     }
     if (erased > 0) this.logger.log({ erased, jobId: job.id }, 'sales requests erased');
   }

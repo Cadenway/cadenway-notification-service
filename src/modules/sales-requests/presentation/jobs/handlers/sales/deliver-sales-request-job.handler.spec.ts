@@ -53,6 +53,28 @@ describe('DeliverSalesRequestJobHandler', () => {
   });
 
   it.each([
+    [{ outcome: 'retry', failureCode: 'code ETIMEDOUT' }, 'rejects'],
+    [{ outcome: 'failed', failureCode: 'code EENVELOPE, reply 550' }, 'rejects'],
+    [{ outcome: 'unconfirmed' }, 'resolves'],
+    [{ outcome: 'already-settled' }, 'resolves'],
+  ] as const)('fails the job only for a refused attempt: %o %s', async (output, settles) => {
+    const handler = new DeliverSalesRequestJobHandler(
+      { work: vi.fn() },
+      { execute: vi.fn<DeliverSalesRequest['execute']>().mockResolvedValue(output) },
+      'email.send-sales-request',
+      5,
+    );
+
+    const attempt = handler.handle(jobOf({ deliveryId }, 1, atelierNordId));
+
+    if (settles === 'rejects') {
+      await expect(attempt).rejects.toThrow(/^Sales request delivery failed\.$/u);
+    } else {
+      await expect(attempt).resolves.toBeUndefined();
+    }
+  });
+
+  it.each([
     ['a job without organization', { deliveryId }, null],
     ['a job without delivery id', {}, atelierNordId],
     ['a job carrying more than the delivery id', { deliveryId, email: 'x@y.test' }, atelierNordId],

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { SalesRequestClaim } from '../../../../models/sales/sales-request-claim.model.js';
 import type { SalesRequest } from '../../../../models/sales/sales-request.model.js';
 import type { SalesRequestMail } from '../../../../ports/outbound/mail/sales/sales-request-mail.port.js';
 import type { SalesRequestDeliveries } from '../../../../ports/outbound/persistence/sales/sales-request-deliveries.port.js';
@@ -29,24 +30,52 @@ const attempt: DeliverSalesRequestInput = {
   signal: new AbortController().signal,
 };
 
-/** Deliveries holding one pending request, recording each settlement. */
-function deliveriesOf(request: SalesRequest | null): {
+/**
+ * An in-memory delivery with the states of `sales_request_emails`, recording each transition.
+ * `failSettleSent` makes the write that records an accepted e-mail fail, like a lost database.
+ */
+function deliveryIn(
+  initial: 'pending' | 'sending' | 'sent' | 'missing',
+  failSettleSent: boolean = false,
+): {
   readonly deliveries: SalesRequestDeliveries;
-  readonly settled: string[];
+  readonly state: () => string;
+  readonly log: string[];
 } {
-  const settled: string[] = [];
-  return {
-    deliveries: {
-      loadPending: () => Promise.resolve(request),
-      settlePending: (_deliveryId, outcome) => Promise.resolve(void settled.push(outcome)),
+  let status: string = initial;
+  const log: string[] = [];
+  const deliveries: SalesRequestDeliveries = {
+    claim: (): Promise<SalesRequestClaim> => {
+      if (status === 'pending') {
+        status = 'sending';
+        log.push('claimed');
+        return Promise.resolve({ status: 'claimed', request: atelierNordRequest });
+      }
+      return Promise.resolve(status === 'sending' ? { status: 'in-doubt' } : { status: 'settled' });
     },
-    settled,
+    settleSent: () => {
+      if (failSettleSent) return Promise.reject(new Error('connection terminated'));
+      status = 'sent';
+      log.push('sent');
+      return Promise.resolve();
+    },
+    release: (_deliveryId, failureCode, outcome) => {
+      status = outcome;
+      log.push(`${outcome} ${failureCode}`);
+      return Promise.resolve();
+    },
+    settleUnconfirmed: () => {
+      status = 'unconfirmed';
+      log.push('unconfirmed');
+      return Promise.resolve();
+    },
   };
+  return { deliveries, state: () => status, log };
 }
 
 describe('DeliverSalesRequest', () => {
-  it('sends the request to the sales mailbox, answering the contact address, then settles it sent', async () => {
-    const { deliveries, settled } = deliveriesOf(atelierNordRequest);
+  it('claims the request, sends it to the sales mailbox answering the contact address, then settles it sent', async () => {
+    const { deliveries, log } = deliveryIn('pending');
     const send = vi.fn<SalesRequestMail['send']>().mockResolvedValue(undefined);
 
     const output = await new DeliverSalesRequest(
@@ -63,59 +92,82 @@ describe('DeliverSalesRequest', () => {
       replyTo: 'achats@ateliernord.fr',
       request: atelierNordRequest,
     });
-    expect(settled).toEqual(['sent']);
+    expect(log).toEqual(['claimed', 'sent']);
   });
 
   it('sends nothing for a delivery already settled or erased', async () => {
-    const { deliveries, settled } = deliveriesOf(null);
-    const send = vi.fn<SalesRequestMail['send']>();
+    for (const initial of ['sent', 'missing'] as const) {
+      const { deliveries } = deliveryIn(initial);
+      const send = vi.fn<SalesRequestMail['send']>();
+
+      const output = await new DeliverSalesRequest(deliveries, { send }, 'sales@x.test').execute(
+        attempt,
+      );
+
+      expect(output).toEqual({ outcome: 'already-settled' });
+      expect(send).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not send again when SMTP accepted the e-mail but recording it failed', async () => {
+    const { deliveries, state } = deliveryIn('pending', true);
+    const send = vi.fn<SalesRequestMail['send']>().mockResolvedValue(undefined);
+    const useCase = new DeliverSalesRequest(deliveries, { send }, 'sales@x.test');
+
+    await expect(useCase.execute(attempt)).rejects.toThrow('connection terminated');
+    const retry = await useCase.execute(attempt);
+
+    expect(retry).toEqual({ outcome: 'unconfirmed' });
+    expect(send).toHaveBeenCalledOnce();
+    expect(state()).toBe('unconfirmed');
+  });
+
+  it('gives a refused e-mail back for a retry with its SMTP codes, without its text', async () => {
+    const { deliveries, state, log } = deliveryIn('pending');
+    const refusal = Object.assign(new Error('550 <achats@ateliernord.fr> rejected'), {
+      name: 'EmailNotSentError',
+      diagnostic: 'code EENVELOPE, reply 550, command RCPT',
+    });
+    const send = vi.fn<SalesRequestMail['send']>().mockRejectedValue(refusal);
 
     const output = await new DeliverSalesRequest(deliveries, { send }, 'sales@x.test').execute(
       attempt,
     );
 
-    expect(output).toEqual({ outcome: 'already-settled' });
-    expect(send).not.toHaveBeenCalled();
-    expect(settled).toEqual([]);
+    expect(output).toEqual({
+      outcome: 'retry',
+      failureCode: 'code EENVELOPE, reply 550, command RCPT',
+    });
+    expect(state()).toBe('pending');
+    expect(log.join(' ')).not.toContain('@');
   });
 
-  it('fails a refused attempt with a fixed message and keeps the delivery pending for a retry', async () => {
-    const { deliveries, settled } = deliveriesOf(atelierNordRequest);
-    const send = vi
-      .fn<SalesRequestMail['send']>()
-      .mockRejectedValue(new Error('550 <achats@ateliernord.fr> rejected'));
+  it('settles the delivery failed when the last attempt is refused', async () => {
+    const { deliveries, state } = deliveryIn('pending');
+    const send = vi.fn<SalesRequestMail['send']>().mockRejectedValue(new TypeError('timeout'));
 
-    await expect(
-      new DeliverSalesRequest(deliveries, { send }, 'sales@x.test').execute(attempt),
-    ).rejects.toThrow(/^Sales request delivery failed\.$/u);
-    expect(settled).toEqual([]);
-  });
+    const output = await new DeliverSalesRequest(deliveries, { send }, 'sales@x.test').execute({
+      ...attempt,
+      lastAttempt: true,
+    });
 
-  it('settles the delivery failed when the last attempt fails', async () => {
-    const { deliveries, settled } = deliveriesOf(atelierNordRequest);
-    const send = vi.fn<SalesRequestMail['send']>().mockRejectedValue(new Error('timeout'));
-
-    await expect(
-      new DeliverSalesRequest(deliveries, { send }, 'sales@x.test').execute({
-        ...attempt,
-        lastAttempt: true,
-      }),
-    ).rejects.toThrow('Sales request delivery failed.');
-    expect(settled).toEqual(['failed']);
+    expect(output).toEqual({ outcome: 'failed', failureCode: 'TypeError' });
+    expect(state()).toBe('failed');
   });
 
   it('does not hand the e-mail to SMTP once the queue gave up on the attempt', async () => {
-    const { deliveries } = deliveriesOf(atelierNordRequest);
+    const { deliveries, state } = deliveryIn('pending');
     const send = vi.fn<SalesRequestMail['send']>();
     const aborted = new AbortController();
     aborted.abort();
 
-    await expect(
-      new DeliverSalesRequest(deliveries, { send }, 'sales@x.test').execute({
-        ...attempt,
-        signal: aborted.signal,
-      }),
-    ).rejects.toThrow('Sales request delivery failed.');
+    const output = await new DeliverSalesRequest(deliveries, { send }, 'sales@x.test').execute({
+      ...attempt,
+      signal: aborted.signal,
+    });
+
+    expect(output).toEqual({ outcome: 'retry', failureCode: 'aborted' });
     expect(send).not.toHaveBeenCalled();
+    expect(state()).toBe('pending');
   });
 });

@@ -184,8 +184,9 @@ export const SEND_SALES_REQUEST_EMAIL_QUEUE: string = 'email.send-sales-request'
 export const SEND_SALES_REQUEST_EMAIL_MAX_ATTEMPTS: number = 5;
 
 /**
- * System sweep that settles the sales requests whose delivery can no longer happen as `failed` and
- * erases every request 30 days after its outcome. Its jobs carry no payload.
+ * System sweep that settles the sales requests whose job can no longer run (`failed` when never
+ * claimed, `unconfirmed` when claimed) and erases every request 30 days after its outcome. Its
+ * jobs carry no payload.
  */
 export const ERASE_SALES_REQUESTS_QUEUE: string = 'sales-request.erase';
 
@@ -239,7 +240,7 @@ export const ERASE_SALES_REQUESTS_CRON: string = '0 * * * *';
  * `email.send-sales-request` is tuned like the invitation e-mails, since nobody waits for it on a
  * screen: 4 retries with backoff from 30 seconds, capped at 10 minutes, 120 seconds per attempt; a
  * job that waited a day without starting is deleted, and the hourly `sales-request.erase` sweep
- * marks its request `failed` two days after it was recorded.
+ * then settles its request, once pg-boss holds no waiting, retrying or running job for it.
  *
  * @type {readonly JobQueueDeclaration[]}
  */

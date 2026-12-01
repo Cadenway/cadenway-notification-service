@@ -161,6 +161,20 @@ function readProperty(error: unknown, name: string): unknown {
  * the job stores the message of its failures.
  */
 export class EmailNotSentError extends Error {
+  // #region Properties
+  /**
+   * Property diagnostic
+   *
+   * @description
+   * The SMTP codes of the failure alone (`code EENVELOPE, reply 550, command RCPT`), or `unknown`:
+   * what a caller may store for an operator, since it never quotes an address or a reply text.
+   *
+   * @type {string}
+   * @readonly
+   */
+  public readonly diagnostic: string;
+  // #endregion
+
   // #region Constructor
   /**
    * Constructor
@@ -184,6 +198,7 @@ export class EmailNotSentError extends Error {
       `The SMTP server did not accept the e-mail${details.length > 0 ? ` (${details.join(', ')})` : ''}.`,
     );
     this.name = 'EmailNotSentError';
+    this.diagnostic = details.length > 0 ? details.join(', ').slice(0, 64) : 'unknown';
   }
   // #endregion
 }

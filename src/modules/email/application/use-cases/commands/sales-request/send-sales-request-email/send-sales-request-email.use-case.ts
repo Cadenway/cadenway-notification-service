@@ -23,6 +23,7 @@ export class SendSalesRequestEmail {
   public async execute(input: SendSalesRequestEmailInput): Promise<void> {
     const rendered = this.renderer.renderSalesRequest({
       organizationId: input.organizationId,
+      eventId: input.eventId,
       salesRequestId: input.salesRequestId,
       requesterId: input.requesterId,
       submittedAt: input.submittedAt,

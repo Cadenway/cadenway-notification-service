@@ -6,6 +6,7 @@ import { eventSchemas } from '@cadenway/contracts/events/billing-service';
 import type { SalesRequestSubmittedV1 } from '@cadenway/contracts/events/billing-service';
 import { createApplication, loadConfig, runWithOrganizationContext } from '@cadenway/nest-common';
 import { SystemTransactionRunner, TenantTransactionRunner } from '@cadenway/nest-common/database';
+import { JobsService } from '@cadenway/nest-jobs';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
@@ -380,6 +381,7 @@ describe('sales request e-mails', () => {
     expect(message.ReplyTo).toEqual([{ Name: '', Address: 'achats@ateliernord.fr' }]);
     expect(message.Text).toContain(`Organization: ${atelierNordId}`);
     expect(message.Text).toContain(`Sales request: ${first.salesRequestId}`);
+    expect(message.Text).toContain(`Event: ${first.id}, occurred at `);
     expect(message.Text).toContain('Seats billed: 25');
     expect(message.Text).toContain('Expected team size: 40');
     expect(message.Text).toContain(`Account address: ${camilleMartin.email}`);
@@ -450,32 +452,65 @@ describe('sales request e-mails', () => {
     expect(seen).toBe(0);
   });
 
-  it('fails a request pending past its deadline and erases a request 30 days after its outcome', async () => {
-    const system = service().get(SystemTransactionRunner);
-    const stale = randomUUID();
-    const recent = randomUUID();
-    await system.run(async ({ client }) => {
-      // A request whose job vanished two days ago, and one still being retried.
-      for (const [eventId, age] of [
-        [stale, '49 hours'],
-        [recent, '1 hour'],
-      ] as const) {
+  /** Reads the delivery state, failure code and job link of the row of an event. */
+  async function stateOf(
+    eventId: string,
+  ): Promise<{ readonly status: string; readonly failure_code: string | null } | undefined> {
+    return service()
+      .get(SystemTransactionRunner)
+      .run(async ({ client }) => {
+        const result = await client.query(
+          'select status, failure_code from sales_request_emails where event_id = $1',
+          [eventId],
+        );
+        return result.rows[0] as
+          { readonly status: string; readonly failure_code: string | null } | undefined;
+      });
+  }
+
+  /**
+   * Inserts a request of Atelier Nord in a delivery state, recorded some time ago, as the system
+   * runner, and returns the id of its event.
+   */
+  async function insertRequest(
+    status: 'pending' | 'sending',
+    age: string,
+    jobId: string | null,
+  ): Promise<string> {
+    const eventId = randomUUID();
+    await service()
+      .get(SystemTransactionRunner)
+      .run(async ({ client }) => {
         await client.query(
           `insert into sales_request_emails
              (organization_id, event_id, sales_request_id, requester_id, submitted_at, plan,
-              current_plan, seats_in_use, created_at)
-           values ($1, $2, $3, $4, now() - $5::interval, 'enterprise', 'team', 18,
-                   now() - $5::interval)`,
-          [atelierNordId, eventId, randomUUID(), camilleMartin.id, age],
+              current_plan, seats_in_use, job_id, status, sending_at, created_at)
+           values ($1, $2, $3, $4, now() - $5::interval, 'enterprise', 'team', 18, $6, $7,
+                   case when $7 = 'sending' then now() end, now() - $5::interval)`,
+          [atelierNordId, eventId, randomUUID(), camilleMartin.id, age, jobId, status],
         );
-      }
-      // The first request was e-mailed 31 days ago.
-      await client.query(
-        `update sales_request_emails set settled_at = now() - interval '31 days' where event_id = $1`,
-        [first.id],
-      );
-    });
+      });
+    return eventId;
+  }
 
+  /** Inserts a job of the send queue in a pg-boss state, never due before tomorrow. */
+  async function insertJob(state: 'retry' | 'active' | 'failed'): Promise<string> {
+    return service()
+      .get(SystemTransactionRunner)
+      .run(async ({ client }) => {
+        const result = await client.query(
+          `insert into pgboss.job (id, name, state, data, start_after)
+           values (gen_random_uuid(), 'email.send-sales-request', $1, '{}'::jsonb,
+                   now() + interval '1 day')
+           returning id`,
+          [state],
+        );
+        return (result.rows[0] as { readonly id: string }).id;
+      });
+  }
+
+  /** Runs one sweep of `sales-request.erase` as its schedule would. */
+  async function sweep(): Promise<void> {
     await service().get(EraseSalesRequestsHandler).handle({
       id: randomUUID(),
       queue: 'sales-request.erase',
@@ -484,14 +519,88 @@ describe('sales request e-mails', () => {
       attempt: 1,
       signal: new AbortController().signal,
     });
+  }
+
+  it('keeps the job of each delivery with its row', async () => {
+    const jobs = await service()
+      .get(SystemTransactionRunner)
+      .run(async ({ client }) => {
+        const result = await client.query(
+          `select j.name, j.state
+             from sales_request_emails r
+             join pgboss.job j on j.name = 'email.send-sales-request' and j.id = r.job_id
+            where r.event_id = $1`,
+          [first.id],
+        );
+        return result.rows as readonly { readonly name: string; readonly state: string }[];
+      });
+    expect(jobs).toEqual([{ name: 'email.send-sales-request', state: 'completed' }]);
+  });
+
+  it('settles only the deliveries whose job can no longer run, then erases 30 days after the outcome', async () => {
+    const stranded = await insertRequest('pending', '49 hours', randomUUID());
+    const retrying = await insertRequest('pending', '49 hours', await insertJob('retry'));
+    const running = await insertRequest('sending', '1 hour', await insertJob('active'));
+    const abandoned = await insertRequest('sending', '1 hour', await insertJob('failed'));
+    await service()
+      .get(SystemTransactionRunner)
+      .run(async ({ client }) => {
+        // The first request was e-mailed 31 days ago.
+        await client.query(
+          `update sales_request_emails set settled_at = now() - interval '31 days' where event_id = $1`,
+          [first.id],
+        );
+      });
+
+    await sweep();
 
     expect(await rowsOf(first.id)).toEqual([]);
-    expect(await rowsOf(stale)).toEqual([
-      { id: expect.any(String) as string, status: 'failed', settled: true },
-    ]);
-    expect(await rowsOf(recent)).toEqual([
-      { id: expect.any(String) as string, status: 'pending', settled: false },
-    ]);
+    expect(await stateOf(stranded)).toEqual({ status: 'failed', failure_code: 'job-ended' });
+    expect(await stateOf(retrying)).toEqual({ status: 'pending', failure_code: null });
+    expect(await stateOf(running)).toEqual({ status: 'sending', failure_code: null });
+    expect(await stateOf(abandoned)).toEqual({
+      status: 'unconfirmed',
+      failure_code: 'unconfirmed',
+    });
+  });
+
+  it('does not send again a request an earlier attempt claimed and never settled', async () => {
+    const eventId = await insertRequest('sending', '5 minutes', null);
+    const [row] = await rowsOf(eventId);
+    if (row === undefined) throw new Error('The claimed request is missing.');
+
+    await runWithOrganizationContext(
+      {
+        organizationId: atelierNordId,
+        actor: { type: 'system', id: null },
+        role: null,
+        scopes: [],
+      },
+      () =>
+        service()
+          .get(TenantTransactionRunner)
+          .run(async (scope) => {
+            await service().get(JobsService).enqueue(
+              scope,
+              'email.send-sales-request',
+              { deliveryId: row.id },
+              {
+                occurrenceKey: row.id,
+              },
+            );
+          }),
+    );
+
+    await vi.waitFor(
+      async () => {
+        expect(await stateOf(eventId)).toEqual({
+          status: 'unconfirmed',
+          failure_code: 'unconfirmed',
+        });
+      },
+      { timeout: 30_000, interval: 250 },
+    );
+    expect(await waitForMessages(2)).toHaveLength(2);
   });
 
   it('never writes an address or the message of a request in a log line', () => {

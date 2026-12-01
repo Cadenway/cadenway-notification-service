@@ -411,6 +411,8 @@ export class HandlebarsEmailRenderer
     const format = new Intl.NumberFormat('en-US');
     return this.render('sales-request', {
       organizationId: message.organizationId,
+      eventId: message.eventId,
+      occurredAt: message.submittedAt.toISOString(),
       salesRequestId: message.salesRequestId,
       requesterId: message.requesterId,
       submittedAt: `${message.submittedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,

@@ -18,7 +18,7 @@ export interface EmailSender {
    * @param {OutgoingEmail} email - The e-mail.
    * @returns {Promise<void>} Settles once the server accepted it.
    * @throws {Error} When the server is unreachable or refuses it; the message names neither the
-   * recipient nor the content.
+   * recipient nor the content, and a `diagnostic` string, when present, holds SMTP codes only.
    */
   send(email: OutgoingEmail): Promise<void>;
   // #endregion

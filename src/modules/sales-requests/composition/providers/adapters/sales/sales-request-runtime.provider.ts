@@ -40,15 +40,14 @@ export const salesRequestRuntimeProvider: FactoryProvider<OnApplicationBootstrap
     const salesAddress = config.SALES_CONTACT_EMAIL;
     if (salesAddress === undefined) return null;
 
-    const enqueue = async (scope: TransactionScope, deliveryId: string): Promise<void> => {
-      await jobs.enqueue(
+    const enqueue = async (scope: TransactionScope, deliveryId: string): Promise<string> => {
+      const { jobId } = await jobs.enqueue(
         scope,
         SEND_SALES_REQUEST_EMAIL_QUEUE,
         { deliveryId },
-        {
-          occurrenceKey: deliveryId,
-        },
+        { occurrenceKey: deliveryId },
       );
+      return jobId;
     };
     const worker = new DeliverSalesRequestJobHandler(
       jobs,
@@ -61,6 +60,7 @@ export const salesRequestRuntimeProvider: FactoryProvider<OnApplicationBootstrap
               salesAddress: to,
               replyTo,
               organizationId,
+              eventId: request.eventId,
               salesRequestId: request.salesRequestId,
               requesterId: request.requesterId,
               submittedAt: request.submittedAt,

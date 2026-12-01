@@ -5,12 +5,13 @@
 export interface SalesRequestRetentionStore {
   // #region Methods
   /**
-   * Settles as `failed` a bounded batch of pending deliveries recorded more than the given hours
-   * ago, whose job can no longer run.
+   * Settles a bounded batch of deliveries left `pending` or `sending` whose job can no longer run
+   * (deleted, completed, failed or cancelled in the job queue): `pending` ones become `failed`,
+   * `sending` ones `unconfirmed`. A delivery whose job is waiting, retrying or running is kept.
    *
-   * @returns How many deliveries it settled.
+   * @returns How many deliveries it settled `failed` and `unconfirmed`.
    */
-  failPendingOlderThan(hours: number): Promise<number>;
+  settleStranded(): Promise<{ readonly failed: number; readonly unconfirmed: number }>;
 
   /**
    * Deletes a bounded batch of requests settled more than the given days ago, with their

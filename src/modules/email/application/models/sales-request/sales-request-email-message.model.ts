@@ -11,6 +11,9 @@ export interface SalesRequestEmailMessage {
   /** Tenant that asks. */
   readonly organizationId: string;
 
+  /** Id of the `sales-request.submitted.v1` event. */
+  readonly eventId: string;
+
   /** Id of the request at billing-service. */
   readonly salesRequestId: string;
 

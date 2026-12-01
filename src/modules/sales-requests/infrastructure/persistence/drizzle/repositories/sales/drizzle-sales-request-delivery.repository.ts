@@ -1,7 +1,8 @@
 import type { TenantTransactionRunner, TransactionScope } from '@cadenway/nest-common/database';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 
-import type { SalesRequest } from '../../../../../application/models/sales/sales-request.model.js';
+import type { SalesRequestClaim } from '../../../../../application/models/sales/sales-request-claim.model.js';
 import type { SalesRequestDeliveries } from '../../../../../application/ports/outbound/persistence/sales/sales-request-deliveries.port.js';
 import { salesRequestFromRow } from '../../mappers/sales/sales-request-row.mapper.js';
 import { salesRequestEmails } from '../../schemas/sales/sales-request-emails.schema.js';
@@ -16,7 +17,8 @@ function organizationOf(scope: TransactionScope): string {
 
 /**
  * `SalesRequestDeliveries` on `sales_request_emails`: each call is a short tenant transaction of
- * the organization of the current context, filtered on that organization and on the delivery id.
+ * the organization of the current context, filtered on that organization and on the delivery id,
+ * and each transition is an update conditional on the state it leaves.
  */
 export class DrizzleSalesRequestDeliveryRepository implements SalesRequestDeliveries {
   // #region Constructor
@@ -25,32 +27,87 @@ export class DrizzleSalesRequestDeliveryRepository implements SalesRequestDelive
   // #endregion
 
   // #region Methods
-  /** Reads the request of a pending delivery of the organization. */
-  public loadPending(deliveryId: string): Promise<SalesRequest | null> {
-    return this.tenant.run(async (scope) => {
-      const [row] = await scope.db
-        .select()
-        .from(salesRequestEmails)
+  /** Moves the delivery from `pending` to `sending`, or reads why it cannot. */
+  public claim(deliveryId: string): Promise<SalesRequestClaim> {
+    return this.tenant.run(async (scope): Promise<SalesRequestClaim> => {
+      const organizationId = organizationOf(scope);
+      const [claimed] = await scope.db
+        .update(salesRequestEmails)
+        .set({
+          status: 'sending',
+          sendingAt: sql`clock_timestamp()`,
+          updatedAt: sql`clock_timestamp()`,
+          version: sql`${salesRequestEmails.version} + 1`,
+        })
         .where(
           and(
-            eq(salesRequestEmails.organizationId, organizationOf(scope)),
+            eq(salesRequestEmails.organizationId, organizationId),
             eq(salesRequestEmails.id, deliveryId),
             eq(salesRequestEmails.status, 'pending'),
           ),
         )
+        .returning();
+      if (claimed !== undefined)
+        return { status: 'claimed', request: salesRequestFromRow(claimed) };
+
+      const [current] = await scope.db
+        .select({ status: salesRequestEmails.status })
+        .from(salesRequestEmails)
+        .where(
+          and(
+            eq(salesRequestEmails.organizationId, organizationId),
+            eq(salesRequestEmails.id, deliveryId),
+          ),
+        )
         .limit(1);
-      return row === undefined ? null : salesRequestFromRow(row);
+      return current?.status === 'sending' ? { status: 'in-doubt' } : { status: 'settled' };
     });
   }
 
-  /** Settles the delivery only while it is pending, and starts its retention. */
-  public settlePending(deliveryId: string, outcome: 'sent' | 'failed'): Promise<void> {
+  /** Records an accepted e-mail, also after a retry declared it unconfirmed. */
+  public settleSent(deliveryId: string): Promise<void> {
+    return this.transition(deliveryId, ['sending', 'unconfirmed'], {
+      status: 'sent',
+      sendingAt: null,
+      settledAt: sql`clock_timestamp()`,
+    });
+  }
+
+  /** Gives a claimed delivery back, or fails it, with the sanitized code of the failure. */
+  public release(
+    deliveryId: string,
+    failureCode: string,
+    outcome: 'pending' | 'failed',
+  ): Promise<void> {
+    return this.transition(deliveryId, ['sending'], {
+      status: outcome,
+      sendingAt: null,
+      failureCode,
+      settledAt: outcome === 'failed' ? sql`clock_timestamp()` : null,
+    });
+  }
+
+  /** Settles a claimed delivery whose attempt ended without an SMTP answer. */
+  public settleUnconfirmed(deliveryId: string): Promise<void> {
+    return this.transition(deliveryId, ['sending'], {
+      status: 'unconfirmed',
+      sendingAt: null,
+      failureCode: 'unconfirmed',
+      settledAt: sql`clock_timestamp()`,
+    });
+  }
+
+  /** Applies one transition to the delivery while it is in one of the given states. */
+  private transition(
+    deliveryId: string,
+    from: readonly string[],
+    values: PgUpdateSetSource<typeof salesRequestEmails>,
+  ): Promise<void> {
     return this.tenant.run(async (scope) => {
       await scope.db
         .update(salesRequestEmails)
         .set({
-          status: outcome,
-          settledAt: sql`clock_timestamp()`,
+          ...values,
           updatedAt: sql`clock_timestamp()`,
           version: sql`${salesRequestEmails.version} + 1`,
         })
@@ -58,7 +115,7 @@ export class DrizzleSalesRequestDeliveryRepository implements SalesRequestDelive
           and(
             eq(salesRequestEmails.organizationId, organizationOf(scope)),
             eq(salesRequestEmails.id, deliveryId),
-            eq(salesRequestEmails.status, 'pending'),
+            inArray(salesRequestEmails.status, [...from]),
           ),
         );
     });

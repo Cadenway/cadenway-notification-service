@@ -304,7 +304,8 @@ send the invitation again.
   implicit TLS on port 465 and mandatory STARTTLS elsewhere, with certificate verification.
   The explicit `SMTP_ALLOW_INSECURE_LOCAL` exception is limited to unauthenticated Mailpit or
   loopback relays in development or tests. The transport allows no file or URL access and has no logger. An SMTP error
-  leaves as `EmailNotSentError` with its codes only.
+  leaves as `EmailNotSentError` with its codes only, also in its `diagnostic`, which Sales Requests
+  stores as the failure code of a refused sales e-mail.
 - **Tables without organization.** The two code tables and the two security tables belong to
   accounts: no `organization_id`, and a policy that admits the system runner only, forced. The
   pending tables are keyed by their delivery and written once, so they have no `id`, `version` or

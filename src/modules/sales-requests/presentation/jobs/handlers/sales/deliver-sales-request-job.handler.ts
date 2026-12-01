@@ -16,11 +16,15 @@ const jobSchema = z.object({
   organizationId: z.uuid(),
 });
 
+/** Fixed error of a failed attempt: it names neither an address nor the message. */
+const DELIVERY_FAILED: string = 'Sales request delivery failed.';
+
 /**
  * Works the jobs of `email.send-sales-request`, one per recorded sales request, inside the
- * organization context the service recorded with the job. pg-boss retries a failed attempt with
- * backoff, five attempts in all; the last one that fails settles the delivery `failed` and the job
- * moves to its dead-letter queue, which holds the delivery id only. Logs carry ids only.
+ * organization context the service recorded with the job. A refused attempt fails the job, which
+ * pg-boss retries with backoff, five attempts in all; the last one settles the delivery `failed`
+ * and the job moves to its dead-letter queue, which holds the delivery id only. An unconfirmed
+ * delivery completes the job without sending. Logs carry ids and sanitized SMTP codes only.
  */
 export class DeliverSalesRequestJobHandler implements OnApplicationBootstrap {
   // #region Properties
@@ -68,10 +72,31 @@ export class DeliverSalesRequestJobHandler implements OnApplicationBootstrap {
           signal: job.signal,
         }),
     );
-    this.logger.log(
-      { deliveryId, organizationId, jobId: job.id, attempt: job.attempt },
-      result.outcome === 'sent' ? 'sales request e-mail sent' : 'sales request already settled',
-    );
+    const fields = { deliveryId, organizationId, jobId: job.id, attempt: job.attempt };
+    switch (result.outcome) {
+      case 'sent':
+        this.logger.log(fields, 'sales request e-mail sent');
+        return;
+      case 'already-settled':
+        this.logger.log(fields, 'sales request already settled');
+        return;
+      case 'unconfirmed':
+        // The previous attempt may have sent it: the operator checks the sales mailbox.
+        this.logger.warn(fields, 'sales request e-mail unconfirmed, not sent again');
+        return;
+      case 'retry':
+        this.logger.warn(
+          { ...fields, failureCode: result.failureCode },
+          'sales request e-mail refused, retrying',
+        );
+        throw new Error(DELIVERY_FAILED);
+      case 'failed':
+        this.logger.error(
+          { ...fields, failureCode: result.failureCode },
+          'sales request e-mail failed on its last attempt',
+        );
+        throw new Error(DELIVERY_FAILED);
+    }
   }
   // #endregion
 }

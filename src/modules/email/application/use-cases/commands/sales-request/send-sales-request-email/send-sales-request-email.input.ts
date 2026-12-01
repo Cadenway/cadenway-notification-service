@@ -13,6 +13,9 @@ export interface SendSalesRequestEmailInput {
   /** Tenant that asks. */
   readonly organizationId: string;
 
+  /** Id of the `sales-request.submitted.v1` event, for tracing the e-mail back to it. */
+  readonly eventId: string;
+
   /** Id of the request at billing-service. */
   readonly salesRequestId: string;
 

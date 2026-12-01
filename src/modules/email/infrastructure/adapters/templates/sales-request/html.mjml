@@ -65,6 +65,10 @@
               <td style="color: #5f616a; padding: 2px 16px 2px 0">Sales request</td>
               <td>{{ salesRequestId }}</td>
             </tr>
+            <tr>
+              <td style="color: #5f616a; padding: 2px 16px 2px 0">Event</td>
+              <td>{{ eventId }}, occurred at {{ occurredAt }}</td>
+            </tr>
           </mj-table>
           <mj-text font-weight="600" padding="0 0 4px 0">Message</mj-text>
           <mj-text padding="0">

@@ -1,17 +1,22 @@
+import { salesRequestFailureCode } from '../../../../../domain/policies/sales/sales-request-failure-code.policy.js';
 import { salesRequestReplyAddress } from '../../../../../domain/policies/sales/sales-request-reply.policy.js';
 import type { SalesRequestMail } from '../../../../ports/outbound/mail/sales/sales-request-mail.port.js';
 import type { SalesRequestDeliveries } from '../../../../ports/outbound/persistence/sales/sales-request-deliveries.port.js';
 import type { DeliverSalesRequestInput } from './deliver-sales-request.input.js';
 import type { DeliverSalesRequestOutput } from './deliver-sales-request.output.js';
 
-/** Fixed error of a failed attempt: it names neither an address nor the message. */
-const DELIVERY_FAILED: string = 'Sales request delivery failed.';
+/** Failure code of an attempt the queue gave up on before SMTP was called. */
+const ABORTED: string = 'aborted';
 
 /**
- * Sends the e-mail of one pending sales request to the sales mailbox, outside any database
- * transaction, then settles the delivery. A failed attempt throws so the queue retries it; the
- * last one settles the delivery `failed`. Delivery is at least once: a crash between the SMTP
- * answer and the settlement sends the e-mail again, with the same Message-ID.
+ * Sends the e-mail of one sales request at most once. The attempt first claims the delivery
+ * (`pending` to `sending`, committed), then hands the e-mail to SMTP outside any transaction, then
+ * settles it `sent`. A refusal SMTP answered returns the delivery to `pending` for a retry, or
+ * settles it `failed` on the last attempt. When an attempt ends between the claim and the
+ * settlement (a crash, a lost database write, an attempt the queue expired), the e-mail may have
+ * left: the next attempt finds the delivery `sending`, settles it `unconfirmed` and does not send
+ * it again. The Message-ID derives from the delivery id, so even a copy a mail relay retried
+ * itself can be recognized as the same e-mail.
  */
 export class DeliverSalesRequest {
   // #region Constructor
@@ -24,37 +29,43 @@ export class DeliverSalesRequest {
   // #endregion
 
   // #region Methods
-  /**
-   * Sends a pending request and settles it `sent`; skips a settled or erased one.
-   *
-   * @throws {Error} With a fixed message when the attempt was abandoned or the e-mail not sent.
-   */
+  /** Claims, sends and settles one delivery; never sends a delivery claimed before. */
   public async execute(input: DeliverSalesRequestInput): Promise<DeliverSalesRequestOutput> {
-    const request = await this.deliveries.loadPending(input.deliveryId);
-    if (request === null) return { outcome: 'already-settled' };
-    if (input.signal.aborted) return await this.fail(input);
+    const claim = await this.deliveries.claim(input.deliveryId);
+    if (claim.status === 'settled') return { outcome: 'already-settled' };
+    if (claim.status === 'in-doubt') {
+      await this.deliveries.settleUnconfirmed(input.deliveryId);
+      return { outcome: 'unconfirmed' };
+    }
+    if (input.signal.aborted) return await this.release(input, ABORTED);
 
     try {
       await this.mail.send({
         deliveryId: input.deliveryId,
         organizationId: input.organizationId,
         salesAddress: this.salesAddress,
-        replyTo: salesRequestReplyAddress(request.contactEmail, request.requesterEmail),
-        request,
+        replyTo: salesRequestReplyAddress(claim.request.contactEmail, claim.request.requesterEmail),
+        request: claim.request,
       });
-    } catch {
-      return await this.fail(input);
+    } catch (error) {
+      return await this.release(input, salesRequestFailureCode(error));
     }
 
-    // An accepted e-mail is recorded even when the job lease expired while SMTP was answering.
-    await this.deliveries.settlePending(input.deliveryId, 'sent');
+    // A failure here leaves the delivery `sending`: the retry settles it `unconfirmed`, unsent.
+    await this.deliveries.settleSent(input.deliveryId);
     return { outcome: 'sent' };
   }
 
-  /** Settles the delivery `failed` on the last attempt and fails the attempt. */
-  private async fail(input: DeliverSalesRequestInput): Promise<never> {
-    if (input.lastAttempt) await this.deliveries.settlePending(input.deliveryId, 'failed');
-    throw new Error(DELIVERY_FAILED);
+  /** Gives the claimed delivery back for a retry, or fails it on the last attempt. */
+  private async release(
+    input: DeliverSalesRequestInput,
+    failureCode: string,
+  ): Promise<DeliverSalesRequestOutput> {
+    const outcome = input.lastAttempt ? 'failed' : 'pending';
+    await this.deliveries.release(input.deliveryId, failureCode, outcome);
+    return input.lastAttempt
+      ? { outcome: 'failed', failureCode }
+      : { outcome: 'retry', failureCode };
   }
   // #endregion
 }

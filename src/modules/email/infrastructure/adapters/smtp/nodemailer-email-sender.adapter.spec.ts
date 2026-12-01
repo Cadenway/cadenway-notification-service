@@ -98,6 +98,7 @@ describe('EmailNotSentError', () => {
       'The SMTP server did not accept the e-mail (code EENVELOPE, reply 550, command RCPT).',
     );
     expect(error.message).not.toContain('camille.martin');
+    expect(error.diagnostic).toBe('code EENVELOPE, reply 550, command RCPT');
     expect(error.cause).toBeUndefined();
   });
 
@@ -108,5 +109,6 @@ describe('EmailNotSentError', () => {
     expect(new EmailNotSentError('unexpected').message).toBe(
       'The SMTP server did not accept the e-mail.',
     );
+    expect(new EmailNotSentError('unexpected').diagnostic).toBe('unknown');
   });
 });

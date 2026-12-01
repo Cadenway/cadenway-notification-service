@@ -46,7 +46,7 @@ describe('EraseSalesRequestsHandler', () => {
   it('runs the sweep for a scheduled system job', async () => {
     const execute = vi
       .fn<EraseSalesRequests['execute']>()
-      .mockResolvedValue({ failed: 0, erased: 1 });
+      .mockResolvedValue({ failed: 0, unconfirmed: 0, erased: 1 });
     const handler = new EraseSalesRequestsHandler(
       { schedule: vi.fn(), work: vi.fn() },
       { execute },

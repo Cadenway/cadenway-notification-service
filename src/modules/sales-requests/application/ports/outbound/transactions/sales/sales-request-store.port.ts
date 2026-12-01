@@ -10,7 +10,10 @@ export interface SalesRequestStore {
    */
   record(request: SalesRequest): Promise<string | null>;
 
-  /** Enqueues the single send job of a delivery, its id being the payload and occurrence key. */
+  /**
+   * Enqueues the single send job of a delivery, its id being the payload and occurrence key, and
+   * records the job with the delivery so the sweep can tell whether it may still run.
+   */
   enqueueDelivery(deliveryId: string): Promise<void>;
   // #endregion
 }

@@ -1,5 +1,5 @@
 {
-  "id": "e70d59ba-751c-497a-9168-dafd05e16d08",
+  "id": "517002c3-9d7f-4b84-a10e-faa44a51c405",
   "prevId": "62ee3a94-0cb3-459a-81f4-43447918c059",
   "version": "7",
   "dialect": "postgresql",
@@ -2947,12 +2947,30 @@
           "primaryKey": false,
           "notNull": false
         },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'pending'"
+        },
+        "sending_at": {
+          "name": "sending_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure_code": {
+          "name": "failure_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "settled_at": {
           "name": "settled_at",
@@ -2983,8 +3001,8 @@
         }
       },
       "indexes": {
-        "sales_request_emails_pending_created_at_index": {
-          "name": "sales_request_emails_pending_created_at_index",
+        "sales_request_emails_open_created_at_index": {
+          "name": "sales_request_emails_open_created_at_index",
           "columns": [
             {
               "expression": "created_at",
@@ -3000,7 +3018,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"sales_request_emails\".\"status\" = 'pending'",
+          "where": "\"sales_request_emails\".\"status\" in ('pending', 'sending')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3022,7 +3040,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"sales_request_emails\".\"status\" in ('sent', 'failed')",
+          "where": "\"sales_request_emails\".\"status\" in ('sent', 'failed', 'unconfirmed')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3055,11 +3073,19 @@
       "checkConstraints": {
         "sales_request_emails_status_check": {
           "name": "sales_request_emails_status_check",
-          "value": "\"sales_request_emails\".\"status\" in ('pending', 'sent', 'failed')"
+          "value": "\"sales_request_emails\".\"status\" in ('pending', 'sending', 'sent', 'failed', 'unconfirmed')"
         },
         "sales_request_emails_settled_at_check": {
           "name": "sales_request_emails_settled_at_check",
-          "value": "(\"sales_request_emails\".\"status\" = 'pending') = (\"sales_request_emails\".\"settled_at\" is null)"
+          "value": "(\"sales_request_emails\".\"status\" in ('pending', 'sending')) = (\"sales_request_emails\".\"settled_at\" is null)"
+        },
+        "sales_request_emails_sending_at_check": {
+          "name": "sales_request_emails_sending_at_check",
+          "value": "(\"sales_request_emails\".\"status\" = 'sending') = (\"sales_request_emails\".\"sending_at\" is not null)"
+        },
+        "sales_request_emails_failure_code_check": {
+          "name": "sales_request_emails_failure_code_check",
+          "value": "\"sales_request_emails\".\"failure_code\" is null or \"sales_request_emails\".\"failure_code\" ~ '^[A-Za-z0-9_., -]{1,64}$'"
         },
         "sales_request_emails_seats_in_use_check": {
           "name": "sales_request_emails_seats_in_use_check",
