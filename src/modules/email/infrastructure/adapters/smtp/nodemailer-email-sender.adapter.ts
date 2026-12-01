@@ -304,6 +304,7 @@ export class NodemailerEmailSender
           email.to.name === ''
             ? email.to.address
             : { name: email.to.name, address: email.to.address },
+        ...(email.replyTo === undefined ? {} : { replyTo: { name: '', address: email.replyTo } }),
         subject: email.subject,
         text: email.text,
         html: email.html,

@@ -8,6 +8,8 @@ import type { SecurityEmailMessage } from '../../../application/models/security-
 import type { SecurityEmailRenderer } from '../../../application/ports/outbound/templates/security-email/security-email-renderer.port.js';
 import type { ActivityNoticeRenderer } from '../../../application/ports/outbound/templates/activity-notice/activity-notice-renderer.port.js';
 import type { QuotaAlertRenderer } from '../../../application/ports/outbound/templates/quota-alert/quota-alert-renderer.port.js';
+import type { SalesRequestEmailMessage } from '../../../application/models/sales-request/sales-request-email-message.model.js';
+import type { SalesRequestRenderer } from '../../../application/ports/outbound/templates/sales-request/sales-request-renderer.port.js';
 import type { CodeEmailTemplate } from '../../../domain/value-objects/code-email/code-email-template.value-object.js';
 import type { SecurityEmailTemplate } from '../../../domain/value-objects/security-email/security-email-template.value-object.js';
 import { invitationEmailContext } from './invitation-email-wording.js';
@@ -108,7 +110,8 @@ interface CompiledEmail {
  *
  * @type {CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice'}
  */
-type TemplateName = CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice';
+type TemplateName =
+  CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice' | 'sales-request';
 
 /**
  * Constant TEMPLATES
@@ -136,7 +139,11 @@ const TEMPLATES: readonly TemplateName[] = [
   'security-key-added',
   'security-key-removed',
   'activity-notice',
+  'sales-request',
 ];
+
+/** Text a template shows for a member of a sales request that is `null`. */
+const NOT_GIVEN: string = 'Not given';
 
 /**
  * Constant PARTS
@@ -195,7 +202,8 @@ export class HandlebarsEmailRenderer
     InvitationEmailRenderer,
     SecurityEmailRenderer,
     ActivityNoticeRenderer,
-    QuotaAlertRenderer
+    QuotaAlertRenderer,
+    SalesRequestRenderer
 {
   // #region Properties
   /**
@@ -384,6 +392,43 @@ export class HandlebarsEmailRenderer
       appUrl: `${this.webAppUrl}/org/quotas`,
       preferencesUrl: `${this.webAppUrl}/account/notifications`,
       preferencesLabel: 'Gérer mes notifications',
+    });
+  }
+
+  /**
+   * Method renderSalesRequest
+   *
+   * @description
+   * Renders the English e-mail to the sales team with every member of the request: a member that
+   * is `null` reads "Not given", a missing seat quantity "No paid subscription", and the time is in
+   * UTC. The requester's values, the message above all, are escaped in the HTML part.
+   *
+   * @param {SalesRequestEmailMessage} message - The request.
+   * @returns {RenderedEmail} The subject and the two parts.
+   * @throws {Error} When the template is not loaded or a value is missing.
+   */
+  public renderSalesRequest(message: SalesRequestEmailMessage): RenderedEmail {
+    const format = new Intl.NumberFormat('en-US');
+    return this.render('sales-request', {
+      organizationId: message.organizationId,
+      salesRequestId: message.salesRequestId,
+      requesterId: message.requesterId,
+      submittedAt: `${message.submittedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+      plan: message.plan,
+      currentPlan: message.currentPlan,
+      seatQuantity:
+        message.seatQuantity === null
+          ? 'No paid subscription'
+          : format.format(message.seatQuantity),
+      seatsInUse: format.format(message.seatsInUse),
+      teamSize: message.teamSize === null ? NOT_GIVEN : format.format(message.teamSize),
+      message: message.message ?? NOT_GIVEN,
+      contactEmail: message.contactEmail ?? NOT_GIVEN,
+      requesterEmail: message.requesterEmail ?? NOT_GIVEN,
+      replyLine:
+        message.replyTo === null
+          ? 'The request carries no address to answer.'
+          : `Reply to this e-mail to answer ${message.replyTo}.`,
     });
   }
 

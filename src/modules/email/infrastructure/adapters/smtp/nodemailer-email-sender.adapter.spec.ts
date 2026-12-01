@@ -31,6 +31,57 @@ describe('SMTP transport security', () => {
   });
 });
 
+describe('Reply-To', () => {
+  /** Builds a sender over a transport that records the messages it is handed. */
+  function senderWithTransport(): {
+    readonly sender: NodemailerEmailSender;
+    readonly sendMail: ReturnType<typeof vi.fn>;
+  } {
+    const sendMail = vi.fn().mockResolvedValue({});
+    vi.mocked(createTransport).mockReturnValue({ sendMail, close: vi.fn() } as never);
+    const sender = new NodemailerEmailSender({
+      host: 'smtp.example.test',
+      port: 587,
+      allowInsecureLocal: false,
+      user: undefined,
+      password: undefined,
+      from: 'no-reply@cadenway.localhost',
+      webAppUrl: 'https://app.example.test',
+    });
+    return { sender, sendMail };
+  }
+
+  const email = {
+    id: 'sales-019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61',
+    to: { address: 'sales@cadenway.localhost', name: '' },
+    subject: 'Enterprise plan request',
+    html: '<p>Request</p>',
+    text: 'Request',
+    unsubscribe: false,
+  } as const;
+
+  it('answers to the address the e-mail names', async () => {
+    const { sender, sendMail } = senderWithTransport();
+
+    await sender.send({ ...email, replyTo: 'camille.martin@ateliernord.fr' });
+
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replyTo: { name: '', address: 'camille.martin@ateliernord.fr' },
+        messageId: '<sales-019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61@cadenway.localhost>',
+      }),
+    );
+  });
+
+  it('sets no Reply-To on an e-mail that expects no answer', async () => {
+    const { sender, sendMail } = senderWithTransport();
+
+    await sender.send(email);
+
+    expect(sendMail.mock.calls[0]?.[0]).not.toHaveProperty('replyTo');
+  });
+});
+
 describe('EmailNotSentError', () => {
   it('keeps the codes of an SMTP refusal and drops its message, which quotes the recipient', () => {
     const refusal: Error = Object.assign(

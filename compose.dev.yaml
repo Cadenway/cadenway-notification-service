@@ -21,7 +21,8 @@
 # `rebuild.notification.>`. When cadenway-ops changes those permissions, change them here too; a new
 # handler needs its four subjects there before the release that adds it. `admin` stands for the user
 # of the `nats-streams` container of cadenway-ops; `identity` publishes the identity events the tests
-# send to this service, restricted or not, and `organization` the invitations, each with the publish
+# send to this service, restricted or not, `billing` the quota facts and the restricted sales
+# requests, and `organization` the invitations, each with the publish
 # permissions of its service there and none of its consumers: here they only publish.
 #
 # The streams: `nats-streams` runs compose/nats/ensure-streams.sh of cadenway-ops, copied below, as
@@ -182,6 +183,27 @@ configs:
             }
           }
 
+          # The publisher of the billing events: its quota and subscription facts into EVENTS and
+          # its Enterprise sales requests, restricted, on `restricted.sales-request.submitted.v1`
+          # into EVENTS_RESTRICTED, which it may never consume (the restricted subject is a grant
+          # cadenway-ops adds with this consumer). Its consumers of cadenway-ops are left out:
+          # nothing here consumes as billing-service.
+          {
+            user: billing
+            password: billing
+            permissions: {
+              publish: {
+                allow: [
+                  "evt.quota.>", "evt.subscription.>",
+                  "restricted.sales-request.submitted.v1",
+                  "$$JS.API.INFO", "$$JS.API.STREAM.NAMES",
+                  "$$JS.API.STREAM.INFO.EVENTS", "$$JS.API.STREAM.INFO.EVENTS_RESTRICTED"
+                ]
+              }
+              subscribe: { allow: ["_INBOX.billing.>", "rebuild.billing.>"] }
+            }
+          }
+
           # The only reader of EVENTS_RESTRICTED, and for that reason the owner of the dead-letter
           # worker: the worker reads a failed message by its sequence and copies it under `dlq.>`, and a
           # failed message may be a restricted one. Its consumers are granted by their exact names
@@ -312,7 +334,12 @@ configs:
                   "$$JS.API.CONSUMER.CREATE.EVENTS_RESTRICTED.notification-service__request-password-reset-email.restricted.password-reset-link.issued.v1",
                   "$$JS.API.CONSUMER.INFO.EVENTS_RESTRICTED.notification-service__request-password-reset-email",
                   "$$JS.API.CONSUMER.MSG.NEXT.EVENTS_RESTRICTED.notification-service__request-password-reset-email",
-                  "$$JS.ACK.EVENTS_RESTRICTED.notification-service__request-password-reset-email.>"
+                  "$$JS.ACK.EVENTS_RESTRICTED.notification-service__request-password-reset-email.>",
+
+                  "$$JS.API.CONSUMER.CREATE.EVENTS_RESTRICTED.notification-service__email-sales-request.restricted.sales-request.submitted.v1",
+                  "$$JS.API.CONSUMER.INFO.EVENTS_RESTRICTED.notification-service__email-sales-request",
+                  "$$JS.API.CONSUMER.MSG.NEXT.EVENTS_RESTRICTED.notification-service__email-sales-request",
+                  "$$JS.ACK.EVENTS_RESTRICTED.notification-service__email-sales-request.>"
                 ]
               }
               subscribe: {

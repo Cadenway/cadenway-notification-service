@@ -174,6 +174,25 @@ export const SEND_ACTIVITY_EMAIL_QUEUE: string = 'activity.send-email';
 export const QUOTA_ALERT_QUEUE: string = 'quota.alert';
 
 /**
+ * Sends one recorded Enterprise sales request to the sales mailbox. The payload is the id of its
+ * row in `sales_request_emails`, which is also the occurrence key, enqueued in the tenant
+ * transaction of the event's organization.
+ */
+export const SEND_SALES_REQUEST_EMAIL_QUEUE: string = 'email.send-sales-request';
+
+/** Attempts a sales request e-mail gets, the first one included: `retryLimit + 1` of its queue. */
+export const SEND_SALES_REQUEST_EMAIL_MAX_ATTEMPTS: number = 5;
+
+/**
+ * System sweep that settles the sales requests whose delivery can no longer happen as `failed` and
+ * erases every request 30 days after its outcome. Its jobs carry no payload.
+ */
+export const ERASE_SALES_REQUESTS_QUEUE: string = 'sales-request.erase';
+
+/** Runs the sales request sweep every hour, in UTC. */
+export const ERASE_SALES_REQUESTS_CRON: string = '0 * * * *';
+
+/**
  * Constant jobQueues
  *
  * @description
@@ -216,6 +235,11 @@ export const QUOTA_ALERT_QUEUE: string = 'quota.alert';
  * - finished rows are deleted after an hour and dead letters after a day.
  *
  * `email.expire-security` runs a short statement, like `email.expire-codes`.
+ *
+ * `email.send-sales-request` is tuned like the invitation e-mails, since nobody waits for it on a
+ * screen: 4 retries with backoff from 30 seconds, capped at 10 minutes, 120 seconds per attempt; a
+ * job that waited a day without starting is deleted, and the hourly `sales-request.erase` sweep
+ * marks its request `failed` two days after it was recorded.
  *
  * @type {readonly JobQueueDeclaration[]}
  */
@@ -355,6 +379,27 @@ export const jobQueues: readonly JobQueueDeclaration[] = [
     retryBackoff: false,
     expireInSeconds: 120,
     retentionSeconds: 86_400,
+    deleteAfterSeconds: 3_600,
+    deadLetterRetentionSeconds: 86_400,
+  },
+  {
+    name: SEND_SALES_REQUEST_EMAIL_QUEUE,
+    retryLimit: SEND_SALES_REQUEST_EMAIL_MAX_ATTEMPTS - 1,
+    retryDelaySeconds: 30,
+    retryBackoff: true,
+    retryDelayMaxSeconds: 600,
+    expireInSeconds: 120,
+    retentionSeconds: 86_400,
+    deleteAfterSeconds: 3_600,
+    deadLetterRetentionSeconds: 86_400,
+  },
+  {
+    name: ERASE_SALES_REQUESTS_QUEUE,
+    retryLimit: 2,
+    retryDelaySeconds: 30,
+    retryBackoff: false,
+    expireInSeconds: 60,
+    retentionSeconds: 900,
     deleteAfterSeconds: 3_600,
     deadLetterRetentionSeconds: 86_400,
   },

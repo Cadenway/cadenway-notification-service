@@ -18,6 +18,11 @@
 # point to, is built from PUBLIC_SCHEME and DOMAIN, as the ALLOWED_ORIGINS of the gateways, so no
 # environment sets it.
 #
+# SALES_CONTACT_EMAIL, optional, is the sales mailbox that receives the Enterprise sales requests of
+# billing-service. Empty, the sales request consumer does not start. Before setting it, grant the
+# notification user the consumer notification-service__email-sales-request on EVENTS_RESTRICTED
+# (filter restricted.sales-request.submitted.v1) and billing the publication of that subject.
+#
 # MIGRATION_DATABASE_URL is deliberately absent: the GitOps agent of cadenway-ops hands the
 # migrator's URL to the one-off migration container only (docs/database.md there), so the running
 # service never holds the owner credentials of its schema.
@@ -45,6 +50,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD}
       MAIL_FROM: ${MAIL_FROM}
       SITE_CONTACT_SUPPORT_ADDRESS: ${SITE_CONTACT_SUPPORT_ADDRESS:-}
+      SALES_CONTACT_EMAIL: ${SALES_CONTACT_EMAIL:-}
       WEB_APP_URL: ${PUBLIC_SCHEME:-https}://app.${DOMAIN}
     networks:
       - internal

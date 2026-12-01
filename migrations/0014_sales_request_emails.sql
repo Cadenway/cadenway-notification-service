@@ -1,0 +1,37 @@
+CREATE TABLE "sales_request_emails" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"event_id" uuid NOT NULL,
+	"sales_request_id" uuid NOT NULL,
+	"requester_id" text NOT NULL,
+	"submitted_at" timestamp with time zone NOT NULL,
+	"plan" text NOT NULL,
+	"current_plan" text NOT NULL,
+	"seat_quantity" bigint,
+	"seats_in_use" bigint NOT NULL,
+	"team_size" integer,
+	"message" json,
+	"contact_email" text,
+	"requester_email" text,
+	"status" text DEFAULT 'pending' NOT NULL,
+	"settled_at" timestamp with time zone,
+	"version" integer DEFAULT 1 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "sales_request_emails_organization_id_event_id_unique" UNIQUE("organization_id","event_id"),
+	CONSTRAINT "sales_request_emails_status_check" CHECK ("sales_request_emails"."status" in ('pending', 'sent', 'failed')),
+	CONSTRAINT "sales_request_emails_settled_at_check" CHECK (("sales_request_emails"."status" = 'pending') = ("sales_request_emails"."settled_at" is null)),
+	CONSTRAINT "sales_request_emails_seats_in_use_check" CHECK ("sales_request_emails"."seats_in_use" >= 0),
+	CONSTRAINT "sales_request_emails_seat_quantity_check" CHECK ("sales_request_emails"."seat_quantity" is null or "sales_request_emails"."seat_quantity" >= 1),
+	CONSTRAINT "sales_request_emails_team_size_check" CHECK ("sales_request_emails"."team_size" is null or "sales_request_emails"."team_size" between 1 and 1000000)
+);
+--> statement-breakpoint
+ALTER TABLE "sales_request_emails" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE INDEX "sales_request_emails_pending_created_at_index" ON "sales_request_emails" USING btree ("created_at","id") WHERE "sales_request_emails"."status" = 'pending';--> statement-breakpoint
+CREATE INDEX "sales_request_emails_settled_at_index" ON "sales_request_emails" USING btree ("settled_at","id") WHERE "sales_request_emails"."status" in ('sent', 'failed');--> statement-breakpoint
+CREATE POLICY "sales_request_emails_organization_isolation" ON "sales_request_emails" AS PERMISSIVE FOR ALL TO public USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid or current_setting('app.system_access', true) = 'on') WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid or current_setting('app.system_access', true) = 'on');--> statement-breakpoint
+-- Added by hand: drizzle-kit enables row-level security but does not force it, and without FORCE the
+-- owner of the table (the migrator role) would bypass its policy. The rows belong to the
+-- organization of their event: the organization policy of the kit admits its tenant transactions
+-- and the system runner of the hourly retention sweep only.
+ALTER TABLE "sales_request_emails" FORCE ROW LEVEL SECURITY;

@@ -42,6 +42,8 @@ import { z } from 'zod';
  *
  * - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and `WEB_APP_URL`: the
  *   outgoing e-mail, see `EmailConfig`.
+ * - `SITE_CONTACT_SUPPORT_ADDRESS` and `SALES_CONTACT_EMAIL`: optional mailboxes that enable the
+ *   public contact form and the Enterprise sales request e-mail, see `EmailConfig`.
  *
  * `OTEL_EXPORTER_OTLP_ENDPOINT` is read by `telemetry.ts`, before the application exists.
  *
@@ -147,6 +149,19 @@ export interface EmailConfig {
 
   /** Server-controlled mailbox for the public contact form, when the form is enabled. */
   readonly SITE_CONTACT_SUPPORT_ADDRESS?: string;
+
+  /**
+   * Property SALES_CONTACT_EMAIL
+   *
+   * @description
+   * Mailbox of the sales team that receives each Enterprise sales request of billing-service
+   * (`sales-request.submitted.v1`). Unset (or empty), the sales request consumer and its send
+   * worker are not started: nothing is read from `EVENTS_RESTRICTED` for it and no request is kept.
+   *
+   * @type {string | undefined}
+   * @readonly
+   */
+  readonly SALES_CONTACT_EMAIL?: string;
   // #endregion
 }
 
@@ -212,6 +227,7 @@ export const appConfigSchema: z.ZodType<AppConfig> = z
     SITE_CONTACT_SUPPORT_ADDRESS: z
       .email({ error: 'Expected the support e-mail address.' })
       .optional(),
+    SALES_CONTACT_EMAIL: z.email({ error: 'Expected the sales team e-mail address.' }).optional(),
     WEB_APP_URL: z
       .url({ protocol: /^https?$/u, error: 'Expected the http:// or https:// origin of the app.' })
       .default(LOCAL_WEB_APP_URL)
