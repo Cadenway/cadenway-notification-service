@@ -24,7 +24,9 @@ export class SendSalesRequestEmail {
     const rendered = this.renderer.renderSalesRequest({
       organizationId: input.organizationId,
       eventId: input.eventId,
+      eventVersion: input.eventVersion,
       salesRequestId: input.salesRequestId,
+      requesterType: input.requesterType,
       requesterId: input.requesterId,
       submittedAt: input.submittedAt,
       plan: input.plan,

@@ -54,8 +54,8 @@
               <td>{{ requesterEmail }}</td>
             </tr>
             <tr>
-              <td style="color: #5f616a; padding: 2px 16px 2px 0">Requested by account</td>
-              <td>{{ requesterId }}</td>
+              <td style="color: #5f616a; padding: 2px 16px 2px 0">Requested by</td>
+              <td>{{ requesterType }} {{ requesterId }}</td>
             </tr>
             <tr>
               <td style="color: #5f616a; padding: 2px 16px 2px 0">Submitted at</td>
@@ -67,7 +67,7 @@
             </tr>
             <tr>
               <td style="color: #5f616a; padding: 2px 16px 2px 0">Event</td>
-              <td>{{ eventId }}, occurred at {{ occurredAt }}</td>
+              <td>{{ eventId }}, version {{ eventVersion }}, occurred at {{ occurredAt }}</td>
             </tr>
           </mj-table>
           <mj-text font-weight="600" padding="0 0 4px 0">Message</mj-text>

@@ -16,10 +16,16 @@ export interface SendSalesRequestEmailInput {
   /** Id of the `sales-request.submitted.v1` event, for tracing the e-mail back to it. */
   readonly eventId: string;
 
+  /** `version` of the event. */
+  readonly eventVersion: number;
+
   /** Id of the request at billing-service. */
   readonly salesRequestId: string;
 
-  /** Id of the account that asked. */
+  /** Kind of the actor of the event. */
+  readonly requesterType: string;
+
+  /** Id of the actor of the event. */
   readonly requesterId: string;
 
   /** When billing-service recorded the request. */

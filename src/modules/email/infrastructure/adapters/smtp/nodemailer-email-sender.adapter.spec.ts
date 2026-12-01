@@ -102,6 +102,33 @@ describe('EmailNotSentError', () => {
     expect(error.cause).toBeUndefined();
   });
 
+  /** A nodemailer error with the given properties. */
+  function smtpError(properties: Readonly<Record<string, unknown>>): Error {
+    return Object.assign(new Error('smtp failure'), properties);
+  }
+
+  it.each([
+    ['a 5xx reply to RCPT TO', { code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' }],
+    ['a 4xx reply to MAIL FROM', { code: 'EENVELOPE', responseCode: 451, command: 'MAIL FROM' }],
+    ['a 5xx reply to the end of DATA', { code: 'EMESSAGE', responseCode: 554, command: 'DATA' }],
+    ['a refused connection', { code: 'ESOCKET', originalCode: 'ECONNREFUSED', command: 'CONN' }],
+    ['a host name that does not resolve', { code: 'EDNS', command: 'CONN' }],
+    ['a TLS failure', { code: 'ETLS', command: 'STARTTLS' }],
+    ['a refused login', { code: 'EAUTH', responseCode: 535, command: 'AUTH PLAIN' }],
+  ])('proves the server did not take the e-mail after %s', (_case, properties) => {
+    expect(new EmailNotSentError(smtpError(properties)).acceptance).toBe('refused');
+  });
+
+  it.each([
+    ['a socket timeout', { code: 'ETIMEDOUT', command: 'CONN' }],
+    ['a connection closed during the transaction', { code: 'ECONNECTION', command: 'CONN' }],
+    ['a reset connection', { code: 'ESOCKET', originalCode: 'ECONNRESET', command: 'CONN' }],
+    ['an unexpected response', { code: 'EPROTOCOL', command: 'CONN' }],
+    ['an undescribed error', {}],
+  ])('leaves the acceptance uncertain after %s', (_case, properties) => {
+    expect(new EmailNotSentError(smtpError(properties)).acceptance).toBe('uncertain');
+  });
+
   it('describes an error without codes in general terms', () => {
     expect(new EmailNotSentError(new Error('socket hang up')).message).toBe(
       'The SMTP server did not accept the e-mail.',

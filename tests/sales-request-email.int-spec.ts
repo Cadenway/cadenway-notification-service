@@ -55,6 +55,9 @@ let natsHostPort = '0';
 /** Base URL of the HTTP API of Mailpit. */
 let mailpitUrl = '';
 
+/** Host port of the SMTP side of Mailpit. */
+let mailpitSmtpPort = '';
+
 /** Runs `docker compose` on the throwaway project. */
 function compose(...args: readonly string[]): string {
   return execFileSync(
@@ -345,7 +348,8 @@ describe('sales request e-mails', () => {
     vi.stubEnv('IDENTITY_SERVICE_URL', '');
     vi.stubEnv('SMTP_HOST', '127.0.0.1');
     vi.stubEnv('SMTP_ALLOW_INSECURE_LOCAL', 'true');
-    vi.stubEnv('SMTP_PORT', hostPort('mailpit', '1025'));
+    mailpitSmtpPort = hostPort('mailpit', '1025');
+    vi.stubEnv('SMTP_PORT', mailpitSmtpPort);
     vi.stubEnv('MAIL_FROM', 'no-reply@cadenway.localhost');
     vi.stubEnv('SALES_CONTACT_EMAIL', salesAddress);
     vi.stubEnv('WEB_APP_URL', 'http://app.cadenway.localhost');
@@ -381,7 +385,8 @@ describe('sales request e-mails', () => {
     expect(message.ReplyTo).toEqual([{ Name: '', Address: 'achats@ateliernord.fr' }]);
     expect(message.Text).toContain(`Organization: ${atelierNordId}`);
     expect(message.Text).toContain(`Sales request: ${first.salesRequestId}`);
-    expect(message.Text).toContain(`Event: ${first.id}, occurred at `);
+    expect(message.Text).toContain(`Event: ${first.id}, version 1, occurred at `);
+    expect(message.Text).toContain(`Requested by: user ${camilleMartin.id}`);
     expect(message.Text).toContain('Seats billed: 25');
     expect(message.Text).toContain('Expected team size: 40');
     expect(message.Text).toContain(`Account address: ${camilleMartin.email}`);
@@ -483,10 +488,11 @@ describe('sales request e-mails', () => {
       .run(async ({ client }) => {
         await client.query(
           `insert into sales_request_emails
-             (organization_id, event_id, sales_request_id, requester_id, submitted_at, plan,
-              current_plan, seats_in_use, job_id, status, sending_at, created_at)
-           values ($1, $2, $3, $4, now() - $5::interval, 'enterprise', 'team', 18, $6, $7,
-                   case when $7 = 'sending' then now() end, now() - $5::interval)`,
+             (organization_id, event_id, event_version, sales_request_id, requester_type,
+              requester_id, submitted_at, plan, current_plan, seats_in_use, job_id, status,
+              sending_at, created_at)
+           values ($1, $2, 1, $3, 'user', $4, now() - $5::interval, 'enterprise', 'team', 18,
+                   $6, $7, case when $7 = 'sending' then now() end, now() - $5::interval)`,
           [atelierNordId, eventId, randomUUID(), camilleMartin.id, age, jobId, status],
         );
       });
@@ -609,6 +615,76 @@ describe('sales request e-mails', () => {
     expect(logs).not.toContain(camilleMartin.email);
     expect(logs).not.toContain(salesAddress);
     expect(logs).not.toContain(requestMessage);
+  });
+
+  it('settles unconfirmed, without sending again, an e-mail a relay dropped after DATA', async () => {
+    // A loopback relay that takes the whole message and closes before the final 250: whether it
+    // delivered the e-mail is unknown, so the delivery must not be retried.
+    const received: string[] = [];
+    const relay = createServer((socket) => {
+      let data = false;
+      let buffer = '';
+      socket.write('220 relay.test ESMTP\r\n');
+      socket.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString('latin1');
+        if (data) {
+          if (buffer.includes('\r\n.\r\n')) {
+            received.push('message');
+            socket.destroy();
+          }
+          return;
+        }
+        let end = buffer.indexOf('\r\n');
+        while (end >= 0) {
+          const line = buffer.slice(0, end).toUpperCase();
+          buffer = buffer.slice(end + 2);
+          if (line.startsWith('EHLO') || line.startsWith('HELO'))
+            socket.write('250 relay.test\r\n');
+          else if (line.startsWith('MAIL') || line.startsWith('RCPT')) socket.write('250 OK\r\n');
+          else if (line.startsWith('DATA')) {
+            data = true;
+            socket.write('354 Go ahead\r\n');
+            return;
+          } else if (line.startsWith('QUIT')) socket.end('221 Bye\r\n');
+          else socket.write('502 Not implemented\r\n');
+          end = buffer.indexOf('\r\n');
+        }
+      });
+    });
+    await new Promise<void>((resolve) => relay.listen(0, '127.0.0.1', resolve));
+    const address = relay.address();
+    if (address === null || typeof address === 'string') throw new Error('The relay has no port.');
+
+    try {
+      await service().close();
+      app = undefined;
+      vi.stubEnv('SMTP_PORT', String(address.port));
+      app = await startApp();
+      const request = salesRequest();
+
+      publishAsBilling(JSON.stringify(request), request.id);
+
+      await vi.waitFor(
+        async () => {
+          expect((await stateOf(request.id))?.status).toBe('unconfirmed');
+        },
+        { timeout: 30_000, interval: 250 },
+      );
+      expect((await stateOf(request.id))?.failure_code).toMatch(/^code E[A-Z]+/u);
+      // The job completed: pg-boss will not run it again.
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      expect(received).toEqual(['message']);
+    } finally {
+      await service().close();
+      app = undefined;
+      await new Promise<void>((resolve) => {
+        relay.close(() => {
+          resolve();
+        });
+      });
+      vi.stubEnv('SMTP_PORT', mailpitSmtpPort);
+      app = await startApp();
+    }
   });
 
   it('reads nothing and keeps no request once the sales mailbox is not configured', async () => {

@@ -65,7 +65,7 @@ export class DrizzleSalesRequestDeliveryRepository implements SalesRequestDelive
   }
 
   /** Records an accepted e-mail, also after a retry declared it unconfirmed. */
-  public settleSent(deliveryId: string): Promise<void> {
+  public settleSent(deliveryId: string): Promise<boolean> {
     return this.transition(deliveryId, ['sending', 'unconfirmed'], {
       status: 'sent',
       sendingAt: null,
@@ -78,7 +78,7 @@ export class DrizzleSalesRequestDeliveryRepository implements SalesRequestDelive
     deliveryId: string,
     failureCode: string,
     outcome: 'pending' | 'failed',
-  ): Promise<void> {
+  ): Promise<boolean> {
     return this.transition(deliveryId, ['sending'], {
       status: outcome,
       sendingAt: null,
@@ -87,24 +87,27 @@ export class DrizzleSalesRequestDeliveryRepository implements SalesRequestDelive
     });
   }
 
-  /** Settles a claimed delivery whose attempt ended without an SMTP answer. */
-  public settleUnconfirmed(deliveryId: string): Promise<void> {
+  /** Settles a claimed delivery whose attempt ended without telling whether SMTP took it. */
+  public settleUnconfirmed(deliveryId: string, failureCode: string): Promise<boolean> {
     return this.transition(deliveryId, ['sending'], {
       status: 'unconfirmed',
       sendingAt: null,
-      failureCode: 'unconfirmed',
+      failureCode,
       settledAt: sql`clock_timestamp()`,
     });
   }
 
-  /** Applies one transition to the delivery while it is in one of the given states. */
+  /**
+   * Applies one transition to the delivery while it is in one of the given states, and resolves
+   * whether it changed it.
+   */
   private transition(
     deliveryId: string,
     from: readonly string[],
     values: PgUpdateSetSource<typeof salesRequestEmails>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     return this.tenant.run(async (scope) => {
-      await scope.db
+      const changed = await scope.db
         .update(salesRequestEmails)
         .set({
           ...values,
@@ -117,7 +120,9 @@ export class DrizzleSalesRequestDeliveryRepository implements SalesRequestDelive
             eq(salesRequestEmails.id, deliveryId),
             inArray(salesRequestEmails.status, [...from]),
           ),
-        );
+        )
+        .returning({ id: salesRequestEmails.id });
+      return changed.length > 0;
     });
   }
   // #endregion

@@ -8,7 +8,9 @@ import { RecordSalesRequest } from './record-sales-request.use-case.js';
 /** The request of Atelier Nord from the contract example. */
 const atelierNordRequest: SalesRequest = {
   eventId: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61',
+  eventVersion: 1,
   salesRequestId: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d60',
+  requesterType: 'user',
   requesterId: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
   submittedAt: new Date('2026-11-24T10:15:00Z'),
   plan: 'enterprise',

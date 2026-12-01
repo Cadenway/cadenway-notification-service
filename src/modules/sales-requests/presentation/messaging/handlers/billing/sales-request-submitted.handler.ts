@@ -67,7 +67,9 @@ export class SalesRequestSubmittedHandler implements OnApplicationBootstrap {
     const result = await this.record.execute({
       request: {
         eventId: payload.id,
+        eventVersion: payload.version,
         salesRequestId: payload.salesRequestId,
+        requesterType: payload.actor.type,
         requesterId: payload.actor.id,
         submittedAt: new Date(payload.occurredAt),
         plan: payload.plan,

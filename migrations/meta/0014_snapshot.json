@@ -1,5 +1,5 @@
 {
-  "id": "517002c3-9d7f-4b84-a10e-faa44a51c405",
+  "id": "dec2b430-b6e1-4433-b6c9-379ae09006e2",
   "prevId": "62ee3a94-0cb3-459a-81f4-43447918c059",
   "version": "7",
   "dialect": "postgresql",
@@ -2881,9 +2881,21 @@
           "primaryKey": false,
           "notNull": true
         },
+        "event_version": {
+          "name": "event_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "sales_request_id": {
           "name": "sales_request_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requester_type": {
+          "name": "requester_type",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -3086,6 +3098,10 @@
         "sales_request_emails_failure_code_check": {
           "name": "sales_request_emails_failure_code_check",
           "value": "\"sales_request_emails\".\"failure_code\" is null or \"sales_request_emails\".\"failure_code\" ~ '^[A-Za-z0-9_., -]{1,64}$'"
+        },
+        "sales_request_emails_event_version_check": {
+          "name": "sales_request_emails_event_version_check",
+          "value": "\"sales_request_emails\".\"event_version\" >= 1"
         },
         "sales_request_emails_seats_in_use_check": {
           "name": "sales_request_emails_seats_in_use_check",

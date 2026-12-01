@@ -412,8 +412,10 @@ export class HandlebarsEmailRenderer
     return this.render('sales-request', {
       organizationId: message.organizationId,
       eventId: message.eventId,
+      eventVersion: String(message.eventVersion),
       occurredAt: message.submittedAt.toISOString(),
       salesRequestId: message.salesRequestId,
+      requesterType: message.requesterType,
       requesterId: message.requesterId,
       submittedAt: `${message.submittedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
       plan: message.plan,

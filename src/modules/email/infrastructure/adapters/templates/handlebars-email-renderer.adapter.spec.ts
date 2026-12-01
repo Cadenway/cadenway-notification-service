@@ -1287,7 +1287,9 @@ describe('HandlebarsEmailRenderer', () => {
     const atelierNord = {
       organizationId: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b2f',
       eventId: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61',
+      eventVersion: 1,
       salesRequestId: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d60',
+      requesterType: 'user',
       requesterId: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
       submittedAt: new Date('2026-11-24T10:15:00Z'),
       plan: 'enterprise',
@@ -1317,10 +1319,10 @@ describe('HandlebarsEmailRenderer', () => {
         'Expected team size: 1,200',
         'Contact address: achats@ateliernord.fr',
         'Account address: camille.martin@ateliernord.fr',
-        'Requested by account: 019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
+        'Requested by: user 019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
         'Submitted at: 2026-11-24 10:15 UTC',
         'Sales request: 019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d60',
-        'Event: 019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61, occurred at 2026-11-24T10:15:00.000Z',
+        'Event: 019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61, version 1, occurred at 2026-11-24T10:15:00.000Z',
         'We plan to roll out Sprint 14 to <b>every</b> team.\nCan we talk?',
       ]) {
         expect(email.text).toContain(line);

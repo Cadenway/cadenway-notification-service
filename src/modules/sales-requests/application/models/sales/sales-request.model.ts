@@ -11,10 +11,16 @@ export interface SalesRequest {
   /** Id of the event, unique per organization. */
   readonly eventId: string;
 
+  /** `version` of the event: the version of the request, which never changes once recorded. */
+  readonly eventVersion: number;
+
   /** Id of the request at billing-service. */
   readonly salesRequestId: string;
 
-  /** Id of the account that asked (the actor of the event). */
+  /** Kind of the actor of the event (`user` for the owner who asked). */
+  readonly requesterType: string;
+
+  /** Id of the actor of the event. */
   readonly requesterId: string;
 
   /** When billing-service recorded the request. */

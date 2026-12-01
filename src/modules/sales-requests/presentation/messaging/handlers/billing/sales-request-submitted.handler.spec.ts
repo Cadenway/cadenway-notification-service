@@ -64,7 +64,9 @@ describe('SalesRequestSubmittedHandler', () => {
     expect(execute).toHaveBeenCalledWith({
       request: {
         eventId: atelierNordRequest.id,
+        eventVersion: 1,
         salesRequestId: atelierNordRequest.salesRequestId,
+        requesterType: 'user',
         requesterId: atelierNordRequest.actor.id,
         submittedAt: new Date('2026-11-24T10:15:00Z'),
         plan: 'enterprise',

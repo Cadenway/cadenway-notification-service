@@ -2,7 +2,9 @@ CREATE TABLE "sales_request_emails" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"organization_id" uuid NOT NULL,
 	"event_id" uuid NOT NULL,
+	"event_version" integer NOT NULL,
 	"sales_request_id" uuid NOT NULL,
+	"requester_type" text NOT NULL,
 	"requester_id" text NOT NULL,
 	"submitted_at" timestamp with time zone NOT NULL,
 	"plan" text NOT NULL,
@@ -26,6 +28,7 @@ CREATE TABLE "sales_request_emails" (
 	CONSTRAINT "sales_request_emails_settled_at_check" CHECK (("sales_request_emails"."status" in ('pending', 'sending')) = ("sales_request_emails"."settled_at" is null)),
 	CONSTRAINT "sales_request_emails_sending_at_check" CHECK (("sales_request_emails"."status" = 'sending') = ("sales_request_emails"."sending_at" is not null)),
 	CONSTRAINT "sales_request_emails_failure_code_check" CHECK ("sales_request_emails"."failure_code" is null or "sales_request_emails"."failure_code" ~ '^[A-Za-z0-9_., -]{1,64}$'),
+	CONSTRAINT "sales_request_emails_event_version_check" CHECK ("sales_request_emails"."event_version" >= 1),
 	CONSTRAINT "sales_request_emails_seats_in_use_check" CHECK ("sales_request_emails"."seats_in_use" >= 0),
 	CONSTRAINT "sales_request_emails_seat_quantity_check" CHECK ("sales_request_emails"."seat_quantity" is null or "sales_request_emails"."seat_quantity" >= 1),
 	CONSTRAINT "sales_request_emails_team_size_check" CHECK ("sales_request_emails"."team_size" is null or "sales_request_emails"."team_size" between 1 and 1000000)

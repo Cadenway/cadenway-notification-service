@@ -17,7 +17,9 @@ import {
  * The Enterprise sales requests of billing-service waiting for, or done with, their e-mail to the
  * sales team: one row per `sales-request.submitted.v1` event (unique `event_id` in its
  * organization), with every member of the payload, addresses and message included, as the
- * contract asks to keep them until the delivery succeeded or definitively failed.
+ * contract asks to keep them until the delivery succeeded or definitively failed: the event's own
+ * `version` is `event_version` and its actor `requester_type` and `requester_id`, apart from the
+ * row's `version`, which counts the row's own writes.
  *
  * `status` follows the delivery: `pending` until an attempt claims it, `sending` while the claimed
  * attempt hands it to SMTP (`sending_at`), then `sent`, `failed`, or `unconfirmed` when an attempt
@@ -37,7 +39,9 @@ export const salesRequestEmails = pgTable(
       .default(sql`uuidv7()`),
     organizationId: uuid('organization_id').notNull(),
     eventId: uuid('event_id').notNull(),
+    eventVersion: integer('event_version').notNull(),
     salesRequestId: uuid('sales_request_id').notNull(),
+    requesterType: text('requester_type').notNull(),
     requesterId: text('requester_id').notNull(),
     submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull(),
     plan: text('plan').notNull(),
@@ -86,6 +90,7 @@ export const salesRequestEmails = pgTable(
       'sales_request_emails_failure_code_check',
       sql`${table.failureCode} is null or ${table.failureCode} ~ '^[A-Za-z0-9_., -]{1,64}$'`,
     ),
+    check('sales_request_emails_event_version_check', sql`${table.eventVersion} >= 1`),
     check('sales_request_emails_seats_in_use_check', sql`${table.seatsInUse} >= 0`),
     check(
       'sales_request_emails_seat_quantity_check',

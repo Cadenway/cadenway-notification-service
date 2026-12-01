@@ -153,15 +153,97 @@ function readProperty(error: unknown, name: string): unknown {
 }
 
 /**
+ * Constant UNREACHED_SOCKET_CODES
+ *
+ * @description
+ * System codes of a socket that never connected (`originalCode` of a nodemailer `ESOCKET`): no
+ * byte of the e-mail reached a server.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const UNREACHED_SOCKET_CODES: ReadonlySet<string> = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+]);
+
+/**
+ * Constant PRE_ENVELOPE_CODES
+ *
+ * @description
+ * nodemailer codes raised before `MAIL FROM` is sent (nodemailer 10.5, `smtp-connection`): a name
+ * that did not resolve (`EDNS`), TLS that failed at connection or `STARTTLS` (`ETLS`), a refused
+ * login (`EAUTH`), and an envelope, message or `REQUIRETLS` refused locally (`EENVELOPE` without
+ * reply, `EMESSAGE`, `EREQUIRETLS`).
+ *
+ * @type {ReadonlySet<string>}
+ */
+const PRE_ENVELOPE_CODES: ReadonlySet<string> = new Set([
+  'EDNS',
+  'ETLS',
+  'EAUTH',
+  'EENVELOPE',
+  'EMESSAGE',
+  'EREQUIRETLS',
+]);
+
+/**
+ * Function acceptanceOf
+ *
+ * @description
+ * Whether a failed send proves the server did not take the e-mail. An SMTP reply from 400 to 599
+ * is an explicit refusal, whatever the command: an accepted e-mail ends with a 250 and the send
+ * resolves. So is a failure before the envelope. A timeout, a reset or a connection closed during
+ * the transaction (nodemailer reports those with the command `CONN`, whatever the stage), or an
+ * error nodemailer does not describe, may come after the server took the final dot: uncertain.
+ *
+ * @param {unknown} error - The error of nodemailer.
+ * @returns {'refused' | 'uncertain'} What the failure proves.
+ */
+function acceptanceOf(error: unknown): 'refused' | 'uncertain' {
+  const code: unknown = readProperty(error, 'code');
+  const responseCode: unknown = readProperty(error, 'responseCode');
+  const originalCode: unknown = readProperty(error, 'originalCode');
+  if (typeof responseCode === 'number' && responseCode >= 400 && responseCode < 600) {
+    return 'refused';
+  }
+  if (typeof code === 'string' && PRE_ENVELOPE_CODES.has(code)) return 'refused';
+  if (
+    code === 'ESOCKET' &&
+    typeof originalCode === 'string' &&
+    UNREACHED_SOCKET_CODES.has(originalCode)
+  ) {
+    return 'refused';
+  }
+  return 'uncertain';
+}
+
+/**
  * Class EmailNotSentError
  *
  * @description
  * The SMTP server is unreachable or refused an e-mail. Its message keeps the nodemailer error code,
  * the SMTP reply code and the SMTP command only: the original message may quote the recipient, and
- * the job stores the message of its failures.
+ * the job stores the message of its failures. `acceptance` tells a caller that must not send twice
+ * whether the server provably did not take the e-mail.
  */
 export class EmailNotSentError extends Error {
   // #region Properties
+  /**
+   * Property acceptance
+   *
+   * @description
+   * `refused` when the failure proves the server did not take the e-mail (an SMTP 4xx or 5xx
+   * reply, a failure before the envelope), `uncertain` when it may have (a timeout or a closed
+   * connection during the transaction, an undescribed error).
+   *
+   * @type {'refused' | 'uncertain'}
+   * @readonly
+   */
+  public readonly acceptance: 'refused' | 'uncertain';
+
   /**
    * Property diagnostic
    *
@@ -199,6 +281,7 @@ export class EmailNotSentError extends Error {
     );
     this.name = 'EmailNotSentError';
     this.diagnostic = details.length > 0 ? details.join(', ').slice(0, 64) : 'unknown';
+    this.acceptance = acceptanceOf(error);
   }
   // #endregion
 }

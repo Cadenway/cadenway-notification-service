@@ -8,7 +8,9 @@ type SalesRequestRow = typeof salesRequestEmails.$inferSelect;
 type SalesRequestValues = Pick<
   typeof salesRequestEmails.$inferInsert,
   | 'eventId'
+  | 'eventVersion'
   | 'salesRequestId'
+  | 'requesterType'
   | 'requesterId'
   | 'submittedAt'
   | 'plan'
@@ -25,7 +27,9 @@ type SalesRequestValues = Pick<
 export function salesRequestToRow(request: SalesRequest): SalesRequestValues {
   return {
     eventId: request.eventId,
+    eventVersion: request.eventVersion,
     salesRequestId: request.salesRequestId,
+    requesterType: request.requesterType,
     requesterId: request.requesterId,
     submittedAt: request.submittedAt,
     plan: request.plan,
@@ -43,7 +47,9 @@ export function salesRequestToRow(request: SalesRequest): SalesRequestValues {
 export function salesRequestFromRow(row: SalesRequestRow): SalesRequest {
   return {
     eventId: row.eventId,
+    eventVersion: row.eventVersion,
     salesRequestId: row.salesRequestId,
+    requesterType: row.requesterType,
     requesterId: row.requesterId,
     submittedAt: row.submittedAt,
     plan: row.plan,

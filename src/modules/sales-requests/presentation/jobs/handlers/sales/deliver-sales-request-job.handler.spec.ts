@@ -55,7 +55,8 @@ describe('DeliverSalesRequestJobHandler', () => {
   it.each([
     [{ outcome: 'retry', failureCode: 'code ETIMEDOUT' }, 'rejects'],
     [{ outcome: 'failed', failureCode: 'code EENVELOPE, reply 550' }, 'rejects'],
-    [{ outcome: 'unconfirmed' }, 'resolves'],
+    [{ outcome: 'contended' }, 'rejects'],
+    [{ outcome: 'unconfirmed', failureCode: 'code ECONNECTION, command CONN' }, 'resolves'],
     [{ outcome: 'already-settled' }, 'resolves'],
   ] as const)('fails the job only for a refused attempt: %o %s', async (output, settles) => {
     const handler = new DeliverSalesRequestJobHandler(

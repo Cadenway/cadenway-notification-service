@@ -59,12 +59,22 @@ its exact name before the address is set (the four subjects of `compose.dev.yaml
 - One row per event id: the deduplicator and the unique `(organization_id, event_id)` keep one
   row, and the job's occurrence key is the row id; the row keeps its `job_id`.
 - At most one SMTP submission per row: an attempt claims the row (`pending` to `sending`,
-  committed) before it calls SMTP. A refusal SMTP answered returns it to `pending` (or `failed` on
-  the last attempt). An attempt that ends after the claim without settling it (crash, lost write
-  of `sent`, expired attempt) leaves `sending`: the next attempt, or the sweep once the job is
-  over, settles it `unconfirmed` and never sends it again. The Message-ID is `sales-<row id>`, so
-  a copy a mail relay retried on its own is recognizable as the same e-mail. A late `sent` from an
-  attempt still running replaces `unconfirmed`.
+  committed) before it calls SMTP. Only a refusal the server provably gave
+  (`EmailNotSentError.acceptance` is `refused`: an SMTP 4xx or 5xx reply, or a failure before the
+  envelope such as a refused connection, DNS, TLS or login) returns it to `pending` (or `failed`
+  on the last attempt). A failure that may come after the server took the message (a timeout, a
+  connection closed or reset during the transaction, an undescribed error) settles it
+  `unconfirmed` with its code and completes the job. An attempt that ends after the claim without
+  settling it (crash, lost write of `sent`, expired attempt) leaves `sending`: the next attempt,
+  or the sweep once the job is over, settles it `unconfirmed` and never sends it again. The
+  Message-ID is `sales-<row id>`, so a copy a mail relay retried on its own is recognizable as the
+  same e-mail. A late `sent` from an attempt still running replaces `unconfirmed`.
+- Every transition is an update conditional on the state it leaves and reports whether it changed
+  the row. When an attempt finds its write overtaken, it acts on the current state: a row another
+  attempt gave back to `pending` is claimed and sent in this attempt (at most twice, then the job
+  retries), a settled row completes the job.
+- The row keeps the whole payload: the event's `version` as `event_version` and its actor as
+  `requester_type` and `requester_id`, apart from the row's own `version`.
 - `failure_code` keeps the SMTP codes of the last refusal (`EmailNotSentError.diagnostic`), the
   error class, `aborted`, `job-ended` or `unconfirmed`: a check constraint admits letters, digits
   and `_., -` only, so no address or reply text is stored.
@@ -112,8 +122,13 @@ its exact name before the address is set (the four subjects of `compose.dev.yaml
 - **Job state from pg-boss.** `@cadenway/nest-jobs` exposes no job state, so the sweep reads
   `pgboss.job` by the queue and the stored `job_id` (its primary key), read-only. Replace it with a
   kit API once one exists.
-- **English e-mail with its trace.** It also names the event id and its `occurredAt`, so the
-  sales team and operators can tie an e-mail to its event.
+- **English e-mail with its trace.** It also names the event id, its version and its
+  `occurredAt`, and the kind and id of its actor, so the sales team and operators can tie an
+  e-mail to its event.
+- **What counts as refused.** The classification of `EmailNotSentError` follows nodemailer 10.5,
+  which reports a timeout or a closed connection with the command `CONN` whatever the stage: such
+  a failure is never taken as a refusal, even before `MAIL FROM`. A render failure is undescribed
+  and also settles `unconfirmed`, which only loses a retry.
 - **Operator recovery.** A `failed` or `unconfirmed` request is not retried: the operator reads
   the dead-letter delivery id, the warning with its `failureCode` or the sweep's counts, checks
   SMTP and the sales mailbox, and finds the request by its `salesRequestId`, which billing-service

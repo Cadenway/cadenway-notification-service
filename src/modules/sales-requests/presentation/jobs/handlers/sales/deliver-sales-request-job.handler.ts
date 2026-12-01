@@ -81,9 +81,15 @@ export class DeliverSalesRequestJobHandler implements OnApplicationBootstrap {
         this.logger.log(fields, 'sales request already settled');
         return;
       case 'unconfirmed':
-        // The previous attempt may have sent it: the operator checks the sales mailbox.
-        this.logger.warn(fields, 'sales request e-mail unconfirmed, not sent again');
+        // The e-mail may have left: the operator checks the sales mailbox.
+        this.logger.warn(
+          { ...fields, failureCode: result.failureCode },
+          'sales request e-mail unconfirmed, not sent again',
+        );
         return;
+      case 'contended':
+        this.logger.warn(fields, 'sales request held by another attempt, retrying');
+        throw new Error(DELIVERY_FAILED);
       case 'retry':
         this.logger.warn(
           { ...fields, failureCode: result.failureCode },
