@@ -88,6 +88,17 @@ export interface ActivityDeliveryStore {
   /** Enqueue a new planning pass in the same account transaction. */
   enqueuePlan(userId: string, notBeforeMs: number): Promise<void>;
 
+  /**
+   * Detach from the occurrence, unsettled, the items of the given organizations, so a later
+   * planning pass assigns them again.
+   */
+  releaseCandidates(
+    userId: string,
+    occurrenceId: string,
+    generation: number,
+    organizationIds: readonly string[],
+  ): Promise<void>;
+
   /** Record delivery or an empty result only when the same generation and lease still own it. */
   finish(
     userId: string,

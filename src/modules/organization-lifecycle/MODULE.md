@@ -17,7 +17,7 @@ deletion itself (organization-service).
 | `public/deletion/mark-organization-erased`    | organization-deletion                                                                          |
 | `public/deletion/list-unerased-organizations` | organization-deletion                                                                          |
 | `public/deletion/read-organization-status`    | activity-digests, email, inbox, quota-alerts, reminders, sales-requests                        |
-| `public/deletion/list-pending-organizations`  | activity-digests                                                                               |
+| `public/deletion/list-inactive-organizations` | activity-digests                                                                               |
 
 ## Owned tables
 
@@ -57,7 +57,7 @@ None: organization deletion applies the events through `ApplyOrganizationDeletio
 ## Transactions
 
 Transitions and status reads run in the tenant transaction of the organization, joined when the
-caller already opened it (the event deduplicator, a job). `ListPendingOrganizations` and
+caller already opened it (the event deduplicator, a job). `ListInactiveOrganizations` and
 `ListUnerasedOrganizations` run in short system transactions, joined by an account job.
 
 ## Decisions

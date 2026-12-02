@@ -36,7 +36,10 @@ const permit: ActivityDeliveryDecision = {
   validUntil: 200,
 };
 
-function fixture(clock: () => number = () => 100, pendingOrganizations: readonly string[] = []) {
+function fixture(
+  clock: () => number = () => 100,
+  inactive: readonly { organizationId: string; status: 'pending' | 'deleted' }[] = [],
+) {
   const store = {
     lockAttempt: vi.fn<ActivityDeliveryStore['lockAttempt']>(),
     finishAttempt: vi.fn<ActivityDeliveryStore['finishAttempt']>(),
@@ -61,6 +64,7 @@ function fixture(clock: () => number = () => 100, pendingOrganizations: readonly
       .fn<ActivityDeliveryStore['listDeliveryDecisions']>()
       .mockResolvedValue([permit]),
     finish: vi.fn<ActivityDeliveryStore['finish']>().mockResolvedValue(true),
+    releaseCandidates: vi.fn(),
     release: vi.fn<ActivityDeliveryStore['release']>().mockResolvedValue(undefined),
     supersede: vi.fn<ActivityDeliveryStore['supersede']>().mockResolvedValue(true),
     enqueuePlan: vi.fn<ActivityDeliveryStore['enqueuePlan']>().mockResolvedValue(undefined),
@@ -77,7 +81,7 @@ function fixture(clock: () => number = () => 100, pendingOrganizations: readonly
   const email = { send: vi.fn().mockResolvedValue(undefined) };
   return {
     useCase: new SendActivityEmail(recipients, work, email, clock, {
-      listPending: () => Promise.resolve(pendingOrganizations),
+      listInactive: () => Promise.resolve(inactive),
     }),
     store,
     recipients,
@@ -133,14 +137,42 @@ describe('SendActivityEmail', () => {
     },
   );
 
-  it('leaves out the items of an organization whose deletion is pending', async () => {
-    const { useCase, store, email } = fixture(() => 100, ['studio-pivot']);
+  it('holds the items of a pending deletion unsettled and plans the account again', async () => {
+    const { useCase, store, email } = fixture(
+      () => 100,
+      [
+        { organizationId: 'studio-pivot', status: 'pending' },
+        { organizationId: 'old-agency', status: 'deleted' },
+      ],
+    );
+    store.listDeliveryDecisions.mockResolvedValue([
+      permit,
+      { ...permit, organizationId: 'studio-pivot' },
+      { ...permit, organizationId: 'old-agency' },
+    ]);
+    expect(await useCase.execute(input)).toBe('sent');
+    expect(email.send).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }));
+    expect(store.releaseCandidates).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, [
+      'studio-pivot',
+    ]);
+    expect(store.releaseCandidates.mock.invocationCallOrder[0]).toBeLessThan(
+      store.finish.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(store.enqueuePlan).toHaveBeenCalledExactlyOnceWith('ines', 100);
+  });
+
+  it('rolls the held items back when the lease is lost before completion', async () => {
+    const { useCase, store } = fixture(
+      () => 100,
+      [{ organizationId: 'studio-pivot', status: 'pending' }],
+    );
     store.listDeliveryDecisions.mockResolvedValue([
       permit,
       { ...permit, organizationId: 'studio-pivot' },
     ]);
-    expect(await useCase.execute(input)).toBe('sent');
-    expect(email.send).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }));
+    store.finish.mockResolvedValue(false);
+    await expect(useCase.execute(input)).rejects.toThrow('Activity delivery lease was lost.');
+    expect(store.enqueuePlan).not.toHaveBeenCalled();
   });
 
   it('finishes an empty digest when every authorized decision denies access', async () => {

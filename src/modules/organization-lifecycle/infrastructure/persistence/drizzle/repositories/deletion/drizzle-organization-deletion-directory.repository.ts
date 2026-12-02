@@ -6,7 +6,7 @@ import { organizationDeletionStates as states } from '../../schemas/deletion/org
 
 /**
  * Reads the deletion states across organizations in short, read-only system transactions: the
- * pending organizations among a bounded list (primary key lookups) and the oldest unerased
+ * pending and deleted organizations among a bounded list (primary key lookups) and the oldest unerased
  * tombstones (partial index `organization_deletion_states_unerased_index`).
  */
 export class DrizzleOrganizationDeletionDirectory implements OrganizationDeletionDirectory {
@@ -16,16 +16,25 @@ export class DrizzleOrganizationDeletionDirectory implements OrganizationDeletio
   // #endregion
 
   // #region Methods
-  /** The pending organizations among the given ones. */
-  public listPending(organizationIds: readonly string[]): Promise<readonly string[]> {
+  /** The pending and deleted organizations among the given ones. */
+  public listInactive(
+    organizationIds: readonly string[],
+  ): Promise<
+    readonly { readonly organizationId: string; readonly status: 'pending' | 'deleted' }[]
+  > {
     return this.system.run(async (scope) => {
       const rows = await scope.db
-        .select({ organizationId: states.organizationId })
+        .select({ organizationId: states.organizationId, status: states.status })
         .from(states)
         .where(
-          and(inArray(states.organizationId, [...organizationIds]), eq(states.status, 'pending')),
+          and(
+            inArray(states.organizationId, [...organizationIds]),
+            inArray(states.status, ['pending', 'deleted']),
+          ),
         );
-      return rows.map(({ organizationId }) => organizationId.toLowerCase());
+      return rows.flatMap(({ organizationId, status }) =>
+        status === 'active' ? [] : [{ organizationId: organizationId.toLowerCase(), status }],
+      );
     });
   }
 

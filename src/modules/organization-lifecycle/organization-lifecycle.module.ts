@@ -5,7 +5,7 @@ import { Module } from '@nestjs/common';
 import type { AppConfig } from '../../config/app-config.js';
 import { ApplyOrganizationDeletion } from './application/use-cases/commands/deletion/apply-organization-deletion/apply-organization-deletion.use-case.js';
 import { MarkOrganizationErased } from './application/use-cases/commands/deletion/mark-organization-erased/mark-organization-erased.use-case.js';
-import { ListPendingOrganizations } from './application/use-cases/queries/deletion/list-pending-organizations/list-pending-organizations.use-case.js';
+import { ListInactiveOrganizations } from './application/use-cases/queries/deletion/list-inactive-organizations/list-inactive-organizations.use-case.js';
 import { ListUnerasedOrganizations } from './application/use-cases/queries/deletion/list-unerased-organizations/list-unerased-organizations.use-case.js';
 import { ReadOrganizationStatus } from './application/use-cases/queries/deletion/read-organization-status/read-organization-status.use-case.js';
 import { DrizzleOrganizationDeletionDirectory } from './infrastructure/persistence/drizzle/repositories/deletion/drizzle-organization-deletion-directory.repository.js';
@@ -52,13 +52,13 @@ import { TenantOrganizationLifecycleUnitOfWork } from './infrastructure/persiste
         new ReadOrganizationStatus(work, config.NOTIFICATION_ORGANIZATION_DELETION_ENABLED),
     },
     {
-      provide: ListPendingOrganizations,
+      provide: ListInactiveOrganizations,
       inject: [CONFIG, DrizzleOrganizationDeletionDirectory],
       useFactory: (
         config: AppConfig,
         directory: DrizzleOrganizationDeletionDirectory,
-      ): ListPendingOrganizations =>
-        new ListPendingOrganizations(directory, config.NOTIFICATION_ORGANIZATION_DELETION_ENABLED),
+      ): ListInactiveOrganizations =>
+        new ListInactiveOrganizations(directory, config.NOTIFICATION_ORGANIZATION_DELETION_ENABLED),
     },
     {
       provide: ListUnerasedOrganizations,
@@ -71,7 +71,7 @@ import { TenantOrganizationLifecycleUnitOfWork } from './infrastructure/persiste
     ApplyOrganizationDeletion,
     MarkOrganizationErased,
     ReadOrganizationStatus,
-    ListPendingOrganizations,
+    ListInactiveOrganizations,
     ListUnerasedOrganizations,
   ],
 })

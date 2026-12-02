@@ -276,6 +276,17 @@ describe('deletion of an organization', () => {
       Object.fromEntries(url.searchParams),
     );
     exportCursors.push(cursor);
+    if (cursor !== undefined && !/^after-\d+$/u.test(cursor)) {
+      response.writeHead(400, { 'Content-Type': 'application/problem+json' }).end(
+        JSON.stringify({
+          type: 'about:blank',
+          title: 'Bad Request',
+          status: 400,
+          code: 'request.invalid',
+        }),
+      );
+      return;
+    }
     const start = cursor === undefined ? 0 : Number(cursor.slice('after-'.length));
     const items = tombstones.slice(start, start + 2);
     const next = start + items.length;
@@ -680,5 +691,18 @@ describe('deletion of an organization', () => {
       expect((await stateOf(missed))?.erased_at).toBeInstanceOf(Date);
       expect(await tenantRows(missed)).toBe(0);
     }, WAIT);
+
+    // A cursor organization-service no longer accepts starts the scan again from the first page.
+    await app()
+      .get(SystemTransactionRunner)
+      .run(({ client }) =>
+        client.query(
+          `update organization_deletion_recovery set cursor = 'expired-cursor' where source = 'deleted-organizations'`,
+        ),
+      );
+    const before = exportCursors.length;
+    await runRecovery();
+    expect(exportCursors.slice(before, before + 2)).toEqual(['expired-cursor', undefined]);
+    expect(await mailsTo(owner.email)).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 {
-  "id": "ecbd4fd0-89df-47e7-a182-db45bad19140",
+  "id": "be0963dd-45ac-4d2f-9259-a99230c35d6d",
   "prevId": "76125d88-e27f-4c35-a56c-e74e952ab4d7",
   "version": "7",
   "dialect": "postgresql",
@@ -2054,7 +2054,19 @@
           "name": "cursor",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "scan_cursor": {
+          "name": "scan_cursor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scanned_at": {
+          "name": "scanned_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -2087,7 +2099,11 @@
         },
         "organization_deletion_recovery_cursor_check": {
           "name": "organization_deletion_recovery_cursor_check",
-          "value": "char_length(\"organization_deletion_recovery\".\"cursor\") between 1 and 1024"
+          "value": "\"organization_deletion_recovery\".\"cursor\" is null or char_length(\"organization_deletion_recovery\".\"cursor\") between 1 and 1024"
+        },
+        "organization_deletion_recovery_scan_cursor_check": {
+          "name": "organization_deletion_recovery_scan_cursor_check",
+          "value": "\"organization_deletion_recovery\".\"scan_cursor\" is null or char_length(\"organization_deletion_recovery\".\"scan_cursor\") between 1 and 1024"
         }
       },
       "isRLSEnabled": false

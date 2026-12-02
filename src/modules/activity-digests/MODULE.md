@@ -77,9 +77,11 @@ transaction, under the lock that orders it with the tombstone.
 
 - While the deletion of an organization is pending, planning leaves its candidates unassigned and
   plans the account again at the next quarter hour, and delivery leaves out the items of it that
-  were assigned before the scheduling (they are settled with the occurrence). After a
-  cancellation, the next planning pass picks the candidates up; after the final deletion, the
-  erasure deletes them.
+  were assigned before the scheduling, detaches them unsettled from the occurrence in the
+  transaction that completes it, and plans the account again. After a cancellation, a planning pass
+  picks them up. The candidates of an organization deleted for good are never planned, left out and
+  settled at delivery, and the erasure deletes them; the intake of the source handoff stages
+  nothing for it, reading the tombstone first in its tenant transaction.
 
 ## Transactions
 

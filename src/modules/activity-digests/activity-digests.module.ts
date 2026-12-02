@@ -23,10 +23,10 @@ import {
   type ReadActivityPreferencesOutput,
 } from '../notification-preferences/public/preferences/read-activity-preferences.js';
 import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
-import { ListPendingOrganizations } from '../organization-lifecycle/public/deletion/list-pending-organizations.js';
+import { ListInactiveOrganizations } from '../organization-lifecycle/public/deletion/list-inactive-organizations.js';
 import { ReadOrganizationStatus } from '../organization-lifecycle/public/deletion/read-organization-status.js';
 import type { ActivityEmailPreferences } from './application/models/digest/activity-email-preferences.model.js';
-import type { PendingOrganizations } from './application/ports/outbound/organization/lifecycle/pending-organizations.port.js';
+import type { InactiveOrganizations } from './application/ports/outbound/organization/lifecycle/inactive-organizations.port.js';
 import { ReadOrganizationActivity } from './application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 import { EraseActivityDigestsOrganizationData } from './application/use-cases/commands/erasure/erase-activity-digests-organization-data/erase-activity-digests-organization-data.use-case.js';
 import { DrizzleActivityDigestsOrganizationErasure } from './infrastructure/persistence/drizzle/repositories/erasure/drizzle-activity-digests-organization-erasure.repository.js';
@@ -49,7 +49,7 @@ import { ActivityAuthorizationHandler } from './presentation/messaging/handlers/
 
 const RECIPIENT_READER = Symbol('ACTIVITY_RECIPIENT_READER');
 const EMAIL_SENDER = Symbol('ACTIVITY_EMAIL_SENDER');
-const PENDING_ORGANIZATIONS = Symbol('ACTIVITY_PENDING_ORGANIZATIONS');
+const INACTIVE_ORGANIZATIONS = Symbol('ACTIVITY_INACTIVE_ORGANIZATIONS');
 
 /** Translates the preferences owner's account snapshot into email intake and scheduling choices. */
 function emailPreferences({
@@ -76,10 +76,10 @@ function emailPreferences({
   imports: [EmailModule, NotificationPreferencesModule, OrganizationLifecycleModule],
   providers: [
     {
-      provide: PENDING_ORGANIZATIONS,
-      inject: [ListPendingOrganizations],
-      useFactory: (pending: ListPendingOrganizations): PendingOrganizations => ({
-        listPending: (organizationIds) => pending.execute({ organizationIds }),
+      provide: INACTIVE_ORGANIZATIONS,
+      inject: [ListInactiveOrganizations],
+      useFactory: (inactive: ListInactiveOrganizations): InactiveOrganizations => ({
+        listInactive: (organizationIds) => inactive.execute({ organizationIds }),
       }),
     },
     {
@@ -171,9 +171,14 @@ function emailPreferences({
     },
     {
       provide: StageActivityEmail,
-      inject: [DrizzleActivityDigestUnitOfWork],
-      useFactory: (work: DrizzleActivityDigestUnitOfWork): StageActivityEmail =>
-        new StageActivityEmail(work.email),
+      inject: [DrizzleActivityDigestUnitOfWork, ReadOrganizationStatus],
+      useFactory: (
+        work: DrizzleActivityDigestUnitOfWork,
+        status: ReadOrganizationStatus,
+      ): StageActivityEmail =>
+        new StageActivityEmail(work.email, {
+          read: (organizationId) => status.execute({ organizationId }),
+        }),
     },
     {
       provide: ActivityEmailSourceHandler,
@@ -203,12 +208,12 @@ function emailPreferences({
     },
     {
       provide: PlanActivityEmail,
-      inject: [RECIPIENT_READER, DrizzleActivityDigestUnitOfWork, PENDING_ORGANIZATIONS],
+      inject: [RECIPIENT_READER, DrizzleActivityDigestUnitOfWork, INACTIVE_ORGANIZATIONS],
       useFactory: (
         recipients: ActivityRecipientReader,
         work: DrizzleActivityDigestUnitOfWork,
-        pending: PendingOrganizations,
-      ): PlanActivityEmail => new PlanActivityEmail(recipients, work.email, pending, Date.now),
+        inactive: InactiveOrganizations,
+      ): PlanActivityEmail => new PlanActivityEmail(recipients, work.email, inactive, Date.now),
     },
     {
       provide: RequestActivityAuthorization,
@@ -246,15 +251,15 @@ function emailPreferences({
         RECIPIENT_READER,
         DrizzleActivityDigestUnitOfWork,
         EMAIL_SENDER,
-        PENDING_ORGANIZATIONS,
+        INACTIVE_ORGANIZATIONS,
       ],
       useFactory: (
         recipients: ActivityRecipientReader,
         work: DrizzleActivityDigestUnitOfWork,
         sender: ActivityEmailSender,
-        pending: PendingOrganizations,
+        inactive: InactiveOrganizations,
       ): SendActivityEmail =>
-        new SendActivityEmail(recipients, work.delivery, sender, Date.now, pending),
+        new SendActivityEmail(recipients, work.delivery, sender, Date.now, inactive),
     },
     {
       provide: ActivityEmailJobsHandler,

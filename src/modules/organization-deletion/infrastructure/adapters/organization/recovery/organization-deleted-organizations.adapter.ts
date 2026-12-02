@@ -2,7 +2,7 @@ import {
   ListDeletedOrganizationsInternalQueryParams,
   ListDeletedOrganizationsInternalResponse,
 } from '@cadenway/contracts/validators/internal/organization-service';
-import { InternalHttpClient } from '@cadenway/nest-common';
+import { InternalHttpClient, ProblemException } from '@cadenway/nest-common';
 import type { InternalHttpClientOptions } from '@cadenway/nest-common';
 
 import { readBoundedJson } from '../../../../../../infrastructure/http/read-bounded-json.js';
@@ -23,8 +23,9 @@ const ROUTE = '/internal/v1/deleted-organizations';
 /**
  * Reads the tombstone export of organization-service with an internal token of the system actor
  * `notification-service` and no organization, as the operation requires. Every answer must be
- * `private, no-store`; a refusal, a malformed page or an unavailable service fails the job, which
- * retries, with a fixed message that quotes nothing of the answer.
+ * `private, no-store`. A cursor it refuses (`400 request.invalid`) is reported as such, so the
+ * caller starts again from the first page; another refusal, a malformed page or an unavailable
+ * service fails the job, which retries, with a fixed message that quotes nothing of the answer.
  */
 export function createOrganizationDeletedOrganizations({
   baseUrl,
@@ -63,7 +64,10 @@ export function createOrganizationDeletedOrganizations({
         limit: PAGE_SIZE,
         ...(cursor === null ? {} : { cursor }),
       });
-      if (!query.success) throw unavailable();
+      if (!query.success) {
+        if (cursor !== null) return { kind: 'cursor-rejected' };
+        throw unavailable();
+      }
       const params = new URLSearchParams({ limit: String(query.data.limit) });
       if (query.data.cursor !== undefined) params.set('cursor', query.data.cursor);
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
@@ -81,12 +85,21 @@ export function createOrganizationDeletedOrganizations({
           throw unavailable();
         }
         body = await readBoundedJson(response, deadline, MAX_BODY_BYTES);
-      } catch {
+      } catch (error: unknown) {
+        if (
+          cursor !== null &&
+          error instanceof ProblemException &&
+          error.problem.status === 400 &&
+          error.problem.code === 'request.invalid'
+        ) {
+          return { kind: 'cursor-rejected' };
+        }
         throw unavailable();
       }
       const page = ListDeletedOrganizationsInternalResponse.strict().safeParse(body);
       if (!page.success) throw unavailable();
       return {
+        kind: 'page',
         items: page.data.items.map((item) => ({
           organizationId: item.organizationId.toLowerCase(),
           deletedAt: Date.parse(item.deletedAt),

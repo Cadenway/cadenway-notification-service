@@ -5,7 +5,7 @@ import {
 import type { ActivityEmailOccurrence } from '../../../../../domain/value-objects/digest/activity-email-occurrence.value-object.js';
 import type { ActivityEmailCandidate } from '../../../../models/digest/activity-email-candidate.model.js';
 import type { ActivityRecipientReader } from '../../../../ports/outbound/identity/digest/activity-recipient-reader.port.js';
-import type { PendingOrganizations } from '../../../../ports/outbound/organization/lifecycle/pending-organizations.port.js';
+import type { InactiveOrganizations } from '../../../../ports/outbound/organization/lifecycle/inactive-organizations.port.js';
 import type { ActivityEmailStore } from '../../../../ports/outbound/transactions/digest/activity-email-store.port.js';
 import type { ActivityEmailUnitOfWork } from '../../../../ports/outbound/transactions/digest/activity-email-unit-of-work.port.js';
 import type { PlanActivityEmailInput } from './plan-activity-email.input.js';
@@ -22,7 +22,8 @@ const PENDING_DELETION_RECHECK_MS = 15 * 60_000;
  * Plans activity sends from the current account profile and stored channel choices. The candidates
  * of an organization whose deletion is pending stay unassigned, and the account is planned again
  * later, so the digests of that organization stop at the scheduling and start again at the
- * cancellation.
+ * cancellation; those of an organization deleted for good are never planned and the erasure
+ * deletes them.
  */
 export class PlanActivityEmail {
   // #region Constructor
@@ -30,7 +31,7 @@ export class PlanActivityEmail {
   public constructor(
     private readonly recipients: ActivityRecipientReader,
     private readonly work: ActivityEmailUnitOfWork,
-    private readonly pending: PendingOrganizations,
+    private readonly organizations: InactiveOrganizations,
     private readonly clock: () => number,
   ) {}
   // #endregion
@@ -48,10 +49,10 @@ export class PlanActivityEmail {
         (kind) => preferences.enabled[kind],
       );
       if (kinds.length === 0) return 0;
-      const paused = await this.pending.listPending(
+      const inactive = await this.organizations.listInactive(
         await store.listPendingCandidateOrganizations(input.userId),
       );
-      if (paused.length > 0) {
+      if (inactive.some(({ status }) => status === 'pending')) {
         // Aligned on the period, so the passes of one account share a single recheck.
         const recheckAt =
           Math.ceil((this.clock() + PENDING_DELETION_RECHECK_MS) / PENDING_DELETION_RECHECK_MS) *
@@ -63,7 +64,7 @@ export class PlanActivityEmail {
         kinds,
         occurrence.cadence === 'each' ? null : occurrence.dueAtMs,
         activityEmailPageSize,
-        paused,
+        inactive.map(({ organizationId }) => organizationId),
       );
       if (selected.length === 0) return 0;
       return occurrence.cadence === 'each'

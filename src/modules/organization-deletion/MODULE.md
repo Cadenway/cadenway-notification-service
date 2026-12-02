@@ -14,8 +14,10 @@ None.
 
 ## Owned tables
 
-`organization_deletion_recovery` (migration `0016`): the opaque cursor of the next page of
-`GET /internal/v1/deleted-organizations`, one row keyed `deleted-organizations`. System policy only,
+`organization_deletion_recovery` (migration `0016`): the positions of this service in
+`GET /internal/v1/deleted-organizations`, one row keyed `deleted-organizations`: the opaque cursor of
+the next incremental page, the cursor of the daily full rescan in progress, and when the last full
+scan reached the end of the export. System policy only,
 row-level security forced. The kit owns, in `pgboss`, the tenant queues
 `organization-deletion.send-email` and `organization-deletion.erase` and the system queue
 `organization-deletion.recover`.
@@ -57,10 +59,12 @@ Each runs in the tenant transaction of its organization, deduplicated on the eve
 - The erasure deletes, module after module, the inbox notifications, generations and attempts, the
   reminders, their generations and attempts, the activity e-mail candidates and attempts, the
   invitation e-mail deliveries and their pending content, the quota crossing receipts and the sales
-  request e-mails of the organization, in batches of 500 rows, each in its own tenant transaction,
-  and emits no event. A round runs at most 100 batches, then enqueues the next; the end of the
-  erasure is recorded on the tombstone. Preferences belong to accounts, not organizations, and are
-  kept.
+  request e-mails of the organization, and emits no event. Each pass deletes at most 500 rows per
+  module in one tenant transaction that holds the exclusive erasure lock of the organization
+  (`organization-erasure:<organization>`), so overlapping erasure jobs never run a pass at the same
+  time. Only a pass that finds nothing left records the end of the erasure on the tombstone, in the
+  same locked transaction. A round runs at most 50 passes, then enqueues the next. Preferences
+  belong to accounts, not organizations, and are kept.
 - E-mail job payloads carry the step, the owner's account id, the organization name and the
   dates, never an address; Identity gives the current verified address, language and time zone at
   the send, and an account without one gets nothing.
@@ -69,10 +73,12 @@ Each runs in the tenant transaction of its organization, deduplicated on the eve
 
 The processed event, the deletion state, the e-mail job and the first erasure round commit together.
 The e-mail job reads Identity and sends outside any transaction, with `organization-deletion-<job id>`
-as the stable `Message-ID`. The recovery reads each page outside any transaction, applies each
-tombstone in the tenant transaction of its organization, then keeps the cursor of the next page in a
-system transaction; at the end of the export it keeps the cursor of the last page, read again by the
-next run.
+as the stable `Message-ID`. The recovery first enqueues again the unfinished erasures, whatever the
+export answers. It then reads each page outside any transaction, applies each tombstone in the
+tenant transaction of its organization, and keeps the cursor of the next page in a system
+transaction; at the end of the export it keeps the cursor of the last page, read again by the next
+run. A cursor organization-service refuses (`400 request.invalid`) starts the scan again from the
+first page.
 
 ## Decisions
 
@@ -81,9 +87,11 @@ next run.
   no consumer, worker or schedule starts and every organization reads `active`. The workers start
   before the consumers, and the consumers before the recovery, so `organization.deleted.v1` is
   subscribed before the first page of tombstones.
-- The recovery runs every 15 minutes (`organization-deletion.recover`, UTC), reads at most 20 pages
-  per run, and enqueues again, once per hour, the erasures not recorded an hour after their
-  deletion.
+- The recovery runs every 15 minutes (`organization-deletion.recover`, UTC). It enqueues again,
+  once per hour, the erasures not recorded an hour after their deletion, before and independently
+  of the export. It reads at most 20 pages per run, incremental scan and rescan together, and once a
+  day reads the whole export again from its first page, on a cursor of its own, since a tombstone
+  committed during a scan can sort behind the kept cursor.
 - Retries: e-mails 4 retries with backoff from 30 seconds to 10 minutes; erasure rounds 10 retries
   with the same backoff and 10 minutes per attempt; the recovery 2 retries. Exhausted jobs go to
   their dead-letter queues, kept a week (a day for the recovery); an operator replays an erasure by

@@ -55,6 +55,7 @@ function harness(enabled = true) {
     supersede: vi.fn(),
     enqueuePlan: vi.fn(),
     finish: vi.fn(),
+    releaseCandidates: vi.fn(),
     release: vi.fn(),
   };
   const authorization = new AcceptActivityAuthorization(

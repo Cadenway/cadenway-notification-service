@@ -33,6 +33,7 @@ import { RecoverDeletedOrganizations } from '../../../../application/use-cases/c
 import { createOrganizationDeletedOrganizations } from '../../../../infrastructure/adapters/organization/recovery/organization-deleted-organizations.adapter.js';
 import { JobsOrganizationDeletionQueue } from '../../../../infrastructure/jobs/pg-boss/erasure/jobs-organization-deletion-queue.adapter.js';
 import { DrizzleRecoveryCursor } from '../../../../infrastructure/persistence/drizzle/repositories/recovery/drizzle-recovery-cursor.repository.js';
+import { TenantOrganizationErasureUnitOfWork } from '../../../../infrastructure/persistence/drizzle/transactions/erasure/tenant-organization-erasure.unit-of-work.js';
 import { TenantOrganizationDeletionUnitOfWork } from '../../../../infrastructure/persistence/drizzle/transactions/deletion/tenant-organization-deletion.unit-of-work.js';
 import { DeliverOrganizationDeletionEmailHandler } from '../../../../presentation/jobs/handlers/deletion/deliver-organization-deletion-email.handler.js';
 import { EraseOrganizationDataHandler } from '../../../../presentation/jobs/handlers/erasure/erase-organization-data.handler.js';
@@ -214,7 +215,12 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
       ),
       new EraseOrganizationDataHandler(
         jobs,
-        new EraseOrganizationData(erasers, progress, erasureQueue),
+        new EraseOrganizationData(
+          erasers,
+          new TenantOrganizationErasureUnitOfWork(tenant),
+          progress,
+          erasureQueue,
+        ),
         ERASE_ORGANIZATION_QUEUE,
       ),
       new OrganizationDeletionEventsHandler(consumers, applyFact),

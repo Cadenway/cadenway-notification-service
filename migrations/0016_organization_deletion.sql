@@ -1,9 +1,12 @@
 CREATE TABLE "organization_deletion_recovery" (
 	"source" text PRIMARY KEY NOT NULL,
-	"cursor" text NOT NULL,
+	"cursor" text,
+	"scan_cursor" text,
+	"scanned_at" timestamp (3) with time zone,
 	"updated_at" timestamp (3) with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "organization_deletion_recovery_source_check" CHECK ("organization_deletion_recovery"."source" = 'deleted-organizations'),
-	CONSTRAINT "organization_deletion_recovery_cursor_check" CHECK (char_length("organization_deletion_recovery"."cursor") between 1 and 1024)
+	CONSTRAINT "organization_deletion_recovery_cursor_check" CHECK ("organization_deletion_recovery"."cursor" is null or char_length("organization_deletion_recovery"."cursor") between 1 and 1024),
+	CONSTRAINT "organization_deletion_recovery_scan_cursor_check" CHECK ("organization_deletion_recovery"."scan_cursor" is null or char_length("organization_deletion_recovery"."scan_cursor") between 1 and 1024)
 );
 --> statement-breakpoint
 ALTER TABLE "organization_deletion_recovery" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -32,7 +35,7 @@ CREATE POLICY "organization_deletion_states_organization_isolation" ON "organiza
 -- Added by hand: drizzle-kit enables row-level security but does not force it, and without FORCE the
 -- owner of the tables (the migrator role) would bypass their policies. A deletion state belongs to
 -- its organization: the organization policy of the kit admits its tenant transactions and the system
--- runner of the account jobs and of the erasure sweep. The recovery cursor belongs to no
--- organization: only the system runner of the recovery job reads and writes it.
+-- runner of the account jobs and of the erasure sweep. The recovery cursors belong to no
+-- organization: only the system runner of the recovery job reads and writes them.
 ALTER TABLE "organization_deletion_states" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "organization_deletion_recovery" FORCE ROW LEVEL SECURITY;

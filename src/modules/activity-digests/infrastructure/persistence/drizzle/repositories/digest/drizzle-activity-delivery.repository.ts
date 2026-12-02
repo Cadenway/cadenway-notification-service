@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
 import type { ActivityAuthorizationAttempt } from '../../../../../application/models/digest/activity-authorization-attempt.model.js';
 import type { ActivityAuthorizationCandidate } from '../../../../../application/models/digest/activity-authorization-candidate.model.js';
@@ -306,6 +306,26 @@ export class DrizzleActivityDelivery implements ActivityDeliveryStore {
       throw new Error('The activity email lease changed under its account lock.');
     }
     return { id: lease.id, validUntil: lease.until.getTime() };
+  }
+
+  /** Unbinds, unsettled, the open items of the given organizations from the occurrence. */
+  public async releaseCandidates(
+    userId: string,
+    occurrenceId: string,
+    generation: number,
+    organizationIds: readonly string[],
+  ): Promise<void> {
+    const recipientId = this.scope.requireAccount(userId);
+    if (organizationIds.length === 0) return;
+    await this.scope.transaction.db
+      .update(candidates)
+      .set({ occurrenceId: null, generation: null, updatedAt: databaseTime })
+      .where(
+        and(
+          candidateBinding(recipientId, occurrenceId, generation),
+          inArray(candidates.organizationId, [...organizationIds]),
+        ),
+      );
   }
 
   /** Consumes the occurrence only while the corresponding lease is live. */

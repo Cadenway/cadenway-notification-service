@@ -1,14 +1,20 @@
 import type { ActivityEmailCandidate } from '../../../../models/digest/activity-email-candidate.model.js';
+import type { OrganizationStatusReader } from '../../../../ports/outbound/organization/lifecycle/organization-status-reader.port.js';
 import type { ActivityEmailUnitOfWork } from '../../../../ports/outbound/transactions/digest/activity-email-unit-of-work.port.js';
 import type { StageActivityEmailInput } from './stage-activity-email.input.js';
 import type { StageActivityEmailOutput } from './stage-activity-email.output.js';
 
-/** Persists candidates independently of in-app notification delivery. */
+/**
+ * Persists candidates independently of in-app notification delivery. Nothing is staged for an
+ * organization deleted for good: its status is read first in the tenant transaction, under the
+ * lock that orders it with the tombstone, so nothing is written after the erasure.
+ */
 export class StageActivityEmail {
   // #region Constructor
   /** Binds the transaction that also deduplicates a redelivered source event. */
   public constructor(
     private readonly work: ActivityEmailUnitOfWork,
+    private readonly organizations: OrganizationStatusReader,
     private readonly clock: () => number = Date.now,
   ) {}
   // #endregion
@@ -29,6 +35,7 @@ export class StageActivityEmail {
     if (recipients.size === 0) return Promise.resolve(0);
     const { organizationId } = input.source;
     return this.work.runTenant(organizationId, async (store) => {
+      if ((await this.organizations.read(organizationId)) === 'deleted') return 0;
       // Concurrent source facts can share recipients. Acquire preference locks in UUID order.
       const eligible: ActivityEmailCandidate[] = [];
       const ordered = [...recipients.values()].sort((left, right) =>

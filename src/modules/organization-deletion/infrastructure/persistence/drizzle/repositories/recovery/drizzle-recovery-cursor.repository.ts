@@ -7,7 +7,7 @@ import { organizationDeletionRecovery as recovery } from '../../schemas/recovery
 /** Key of the row of the tombstone export of organization-service. */
 const SOURCE = 'deleted-organizations';
 
-/** Keeps the cursor of the tombstone export in a short system transaction. */
+/** Keeps the cursors of the tombstone export in short system transactions. */
 export class DrizzleRecoveryCursor implements RecoveryCursorStore {
   // #region Constructor
   /** Binds the system runner. */
@@ -15,19 +15,31 @@ export class DrizzleRecoveryCursor implements RecoveryCursorStore {
   // #endregion
 
   // #region Methods
-  /** The kept cursor, `null` before the first page. */
-  public read(): Promise<string | null> {
+  /** The kept positions, all `null` before the first run. */
+  public read(): Promise<{
+    readonly cursor: string | null;
+    readonly scanCursor: string | null;
+    readonly scannedAt: number | null;
+  }> {
     return this.system.run(async (scope) => {
       const [row] = await scope.db
-        .select({ cursor: recovery.cursor })
+        .select({
+          cursor: recovery.cursor,
+          scanCursor: recovery.scanCursor,
+          scannedAt: recovery.scannedAt,
+        })
         .from(recovery)
         .where(eq(recovery.source, SOURCE));
-      return row?.cursor ?? null;
+      return {
+        cursor: row?.cursor ?? null,
+        scanCursor: row?.scanCursor ?? null,
+        scannedAt: row?.scannedAt?.getTime() ?? null,
+      };
     });
   }
 
-  /** Inserts or replaces the cursor. */
-  public async save(cursor: string): Promise<void> {
+  /** Inserts or replaces the incremental cursor. */
+  public async saveCursor(cursor: string | null): Promise<void> {
     await this.system.run((scope) =>
       scope.db
         .insert(recovery)
@@ -35,6 +47,20 @@ export class DrizzleRecoveryCursor implements RecoveryCursorStore {
         .onConflictDoUpdate({
           target: recovery.source,
           set: { cursor, updatedAt: sql`clock_timestamp()` },
+        }),
+    );
+  }
+
+  /** Inserts or replaces the progress of the full rescan. */
+  public async saveScan(scanCursor: string | null, scannedAt: number | null): Promise<void> {
+    const values = { scanCursor, scannedAt: scannedAt === null ? null : new Date(scannedAt) };
+    await this.system.run((scope) =>
+      scope.db
+        .insert(recovery)
+        .values({ source: SOURCE, ...values })
+        .onConflictDoUpdate({
+          target: recovery.source,
+          set: { ...values, updatedAt: sql`clock_timestamp()` },
         }),
     );
   }
