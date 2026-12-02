@@ -9,6 +9,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 import { RequestInvitationEmail } from '../../../../application/use-cases/commands/invitation-email/request-invitation-email/request-invitation-email.use-case.js';
 import type { RequestInvitationEmailOutput } from '../../../../application/use-cases/commands/invitation-email/request-invitation-email/request-invitation-email.output.js';
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 
 /**
  * Constant HANDLER
@@ -43,7 +44,8 @@ const HANDLER: string = 'request-invitation-email';
  * unique event id of the send log, the latest-version rule and the expiry keep a replayed
  * invitation from being e-mailed twice.
  *
- * It maps the event to `RequestInvitationEmail` and logs the outcome at `info` with ids only:
+ * An invitation of an organization deleted for good is dropped. It maps the event to
+ * `RequestInvitationEmail` and logs the outcome at `info` with ids only:
  * never the address or a name.
  */
 @Injectable()
@@ -81,6 +83,17 @@ export class InvitationIssuedHandler implements OnApplicationBootstrap {
    * @readonly
    */
   private readonly requestInvitationEmail: RequestInvitationEmail;
+
+  /**
+   * Property organizations
+   *
+   * @description
+   * The deletion status of the organization: an invitation of a deleted organization is dropped.
+   *
+   * @type {ReadOrganizationActivity}
+   * @readonly
+   */
+  private readonly organizations: ReadOrganizationActivity;
   // #endregion
 
   // #region Constructor
@@ -92,11 +105,17 @@ export class InvitationIssuedHandler implements OnApplicationBootstrap {
    *
    * @param {EventConsumers} consumers - The event consumers of the kit.
    * @param {RequestInvitationEmail} requestInvitationEmail - The use case.
+   * @param {ReadOrganizationActivity} organizations - The deletion status of the organizations.
    * @constructor
    */
-  public constructor(consumers: EventConsumers, requestInvitationEmail: RequestInvitationEmail) {
+  public constructor(
+    consumers: EventConsumers,
+    requestInvitationEmail: RequestInvitationEmail,
+    organizations: ReadOrganizationActivity,
+  ) {
     this.consumers = consumers;
     this.requestInvitationEmail = requestInvitationEmail;
+    this.organizations = organizations;
   }
   // #endregion
 
@@ -133,6 +152,15 @@ export class InvitationIssuedHandler implements OnApplicationBootstrap {
    * @returns {Promise<void>} Settles once the delivery and its job are committed.
    */
   public async handle(payload: InvitationIssuedV1, context: EventContext): Promise<void> {
+    if (
+      (await this.organizations.execute({ organizationId: payload.organizationId })) === 'deleted'
+    ) {
+      this.logger.log(
+        { eventId: payload.id, organizationId: payload.organizationId },
+        'invitation of a deleted organization dropped',
+      );
+      return;
+    }
     const latestVersion: boolean = await context.claimVersion(`invitation:${payload.invitationId}`);
     const result: RequestInvitationEmailOutput = await this.requestInvitationEmail.execute({
       eventId: payload.id,

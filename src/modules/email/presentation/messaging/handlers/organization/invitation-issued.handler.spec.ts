@@ -16,6 +16,7 @@ import { RequestInvitationEmail } from '../../../../application/use-cases/comman
 import { SendInvitationEmail } from '../../../../application/use-cases/commands/invitation-email/send-invitation-email/send-invitation-email.use-case.js';
 import { HandlebarsEmailRenderer } from '../../../../infrastructure/adapters/templates/handlebars-email-renderer.adapter.js';
 import { InvitationIssuedHandler } from './invitation-issued.handler.js';
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 
 /**
  * Type OrganizationSubscription
@@ -74,6 +75,7 @@ describe('InvitationIssuedHandler', () => {
   let sendInvitationEmail: SendInvitationEmail;
   let subscription: OrganizationSubscription | undefined;
   let latestVersions: Map<string, number>;
+  let organizationStatus: 'active' | 'pending' | 'deleted';
 
   /**
    * Function deliver
@@ -144,6 +146,7 @@ describe('InvitationIssuedHandler', () => {
       clock,
     );
     subscription = undefined;
+    organizationStatus = 'active';
     const consumers: Pick<EventConsumers, 'subscribe'> = {
       subscribe: (registered: unknown): Promise<void> => {
         subscription = registered as OrganizationSubscription;
@@ -153,6 +156,7 @@ describe('InvitationIssuedHandler', () => {
     const handler: InvitationIssuedHandler = new InvitationIssuedHandler(
       consumers as EventConsumers,
       new RequestInvitationEmail(new ImmediateUnitOfWork(), deliveries, queue, clock),
+      new ReadOrganizationActivity({ read: () => Promise.resolve(organizationStatus) }),
     );
     await handler.onApplicationBootstrap();
   });
@@ -238,6 +242,14 @@ describe('InvitationIssuedHandler', () => {
 
     expect(sender.sent).toHaveLength(2);
     expect(sender.sent[1]?.text).toContain('L’invitation expire le 17 novembre 2026.');
+  });
+
+  it('sends nothing for an invitation of an organization deleted for good', async () => {
+    organizationStatus = 'deleted';
+    await deliver(issuedEvent({}));
+    await workQueue();
+
+    expect(sender.sent).toHaveLength(0);
   });
 
   it('sends nothing for a version older than one already received', async () => {

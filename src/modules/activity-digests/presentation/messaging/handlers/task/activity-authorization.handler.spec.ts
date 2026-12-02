@@ -55,6 +55,7 @@ function harness(enabled = true) {
     supersede: vi.fn(),
     enqueuePlan: vi.fn(),
     finish: vi.fn(),
+    releaseCandidates: vi.fn(),
     release: vi.fn(),
   };
   const authorization = new AcceptActivityAuthorization(
@@ -68,6 +69,7 @@ function harness(enabled = true) {
     { subscribe } as unknown as EventConsumers,
     authorization,
     enabled,
+    { execute: () => Promise.resolve('active') },
   );
   const context: EventContext = {
     deliveryCount: 1,

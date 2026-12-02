@@ -11,6 +11,12 @@ import {
 } from '../../config/job-queues.js';
 import { NotificationPreferencesModule } from '../notification-preferences/notification-preferences.module.js';
 import { IsInAppNotificationEnabled } from '../notification-preferences/public/preferences/is-in-app-notification-enabled.js';
+import { guardOrganizationWrites } from '../../infrastructure/persistence/guard-organization-writes.js';
+import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
+import { ReadOrganizationStatus } from '../organization-lifecycle/public/deletion/read-organization-status.js';
+import { ReadOrganizationActivity } from './application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
+import { EraseInboxOrganizationData } from './application/use-cases/commands/erasure/erase-inbox-organization-data/erase-inbox-organization-data.use-case.js';
+import { DrizzleInboxOrganizationErasure } from './infrastructure/persistence/drizzle/repositories/erasure/drizzle-inbox-organization-erasure.repository.js';
 
 import { AcceptInboxDeliveryAuthorization } from './application/use-cases/commands/inbox/accept-inbox-delivery-authorization/accept-inbox-delivery-authorization.use-case.js';
 import type { InboxCandidatesReader } from './application/ports/outbound/persistence/inbox/inbox-candidates-reader.port.js';
@@ -51,9 +57,23 @@ markAutomationNotificationIdempotent();
 
 /** Composition boundary for the recipient inbox in the selected organization. */
 @Module({
-  imports: [NotificationPreferencesModule],
+  imports: [NotificationPreferencesModule, OrganizationLifecycleModule],
   controllers: [InboxController, AutomationNotificationController],
   providers: [
+    {
+      provide: ReadOrganizationActivity,
+      inject: [ReadOrganizationStatus],
+      useFactory: (status: ReadOrganizationStatus): ReadOrganizationActivity =>
+        new ReadOrganizationActivity({
+          read: (organizationId) => status.execute({ organizationId }),
+        }),
+    },
+    {
+      provide: EraseInboxOrganizationData,
+      inject: [TenantTransactionRunner],
+      useFactory: (tenant: TenantTransactionRunner): EraseInboxOrganizationData =>
+        new EraseInboxOrganizationData(new DrizzleInboxOrganizationErasure(tenant)),
+    },
     InboxDeliveryOutbox,
     AutomationNotificationAccessGuard,
     authorizeAutomationNotificationProvider,
@@ -61,13 +81,21 @@ markAutomationNotificationIdempotent();
     recordBillingNoticeProvider,
     {
       provide: DrizzleInboxRecordsUnitOfWork,
-      inject: [TenantTransactionRunner, InboxDeliveryOutbox],
+      inject: [TenantTransactionRunner, InboxDeliveryOutbox, ReadOrganizationActivity],
       useFactory: (
         runner: TenantTransactionRunner,
         outbox: InboxDeliveryOutbox,
+        organizations: ReadOrganizationActivity,
       ): DrizzleInboxRecordsUnitOfWork =>
-        new DrizzleInboxRecordsUnitOfWork(runner, (scope, fact, subject) =>
-          outbox.recordCreated(scope, fact, subject),
+        // Every write of the inbox records (routes, automation and billing notices) reads the
+        // tombstone first in its transaction.
+        new DrizzleInboxRecordsUnitOfWork(
+          guardOrganizationWrites(
+            runner,
+            async (organizationId) =>
+              (await organizations.execute({ organizationId })) === 'deleted',
+          ),
+          (scope, fact, subject) => outbox.recordCreated(scope, fact, subject),
         ),
     },
     {
@@ -208,7 +236,7 @@ markAutomationNotificationIdempotent();
         ),
     },
   ],
-  exports: [RecordBillingNotice],
+  exports: [RecordBillingNotice, EraseInboxOrganizationData],
 })
 export class InboxModule {
   // #region Methods

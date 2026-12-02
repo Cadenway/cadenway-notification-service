@@ -30,10 +30,16 @@ const recipient = {
   version: 3,
 };
 
-function fixture() {
+type Inactive = readonly { organizationId: string; status: 'pending' | 'deleted' }[];
+
+function fixture(inactive: Inactive = []) {
   const store = {
     lockIntakePreferences: vi.fn(),
     insertCandidates: vi.fn(),
+    listUnassignedRecipients: vi.fn(),
+    listPendingCandidateOrganizations: vi
+      .fn<ActivityEmailStore['listPendingCandidateOrganizations']>()
+      .mockResolvedValue(['atelier-nord', 'studio-pivot']),
     lockPreferences: vi.fn<ActivityEmailStore['lockPreferences']>().mockResolvedValue(preferences),
     listPendingCandidateIds: vi
       .fn<ActivityEmailStore['listPendingCandidateIds']>()
@@ -57,10 +63,62 @@ function fixture() {
   const recipients = {
     findCurrent: vi.fn<ActivityRecipientReader['findCurrent']>().mockResolvedValue(recipient),
   };
-  return { store, openAccount, recipients, planner: new PlanActivityEmail(recipients, work) };
+  const organizations = {
+    listInactive: vi
+      .fn<(organizationIds: readonly string[]) => Promise<Inactive>>()
+      .mockResolvedValue(inactive),
+  };
+  return {
+    store,
+    openAccount,
+    recipients,
+    organizations,
+    planner: new PlanActivityEmail(recipients, work, organizations, () => fridayAtNine),
+  };
 }
 
 describe('PlanActivityEmail', () => {
+  it('leaves out the candidates of an organization whose deletion is pending and plans again later', async () => {
+    const { planner, store, organizations } = fixture([
+      { organizationId: 'studio-pivot', status: 'pending' },
+    ]);
+
+    await planner.execute({ userId: 'ines', notBeforeMs: fridayAtNine });
+
+    expect(organizations.listInactive).toHaveBeenCalledExactlyOnceWith([
+      'atelier-nord',
+      'studio-pivot',
+    ]);
+    expect(store.listPendingCandidateIds).toHaveBeenCalledExactlyOnceWith(
+      'ines',
+      ['assignment', 'mention', 'access'],
+      fridayAtNine,
+      100,
+      ['studio-pivot'],
+    );
+    const recheck = Math.ceil((fridayAtNine + 900_000) / 900_000) * 900_000;
+    expect(store.enqueuePlan).toHaveBeenCalledWith('ines', recheck, recheck);
+  });
+
+  it('never plans the candidates of an organization deleted for good, without a recheck', async () => {
+    const { planner, store } = fixture([{ organizationId: 'studio-pivot', status: 'deleted' }]);
+
+    await planner.execute({ userId: 'ines', notBeforeMs: fridayAtNine });
+
+    expect(store.listPendingCandidateIds).toHaveBeenCalledExactlyOnceWith(
+      'ines',
+      ['assignment', 'mention', 'access'],
+      fridayAtNine,
+      100,
+      ['studio-pivot'],
+    );
+    expect(store.enqueuePlan).not.toHaveBeenCalledWith(
+      'ines',
+      expect.any(Number),
+      expect.any(Number),
+    );
+  });
+
   it('plans in the account time zone and atomically enqueues the new reservation', async () => {
     const { planner, store } = fixture();
 
@@ -70,6 +128,7 @@ describe('PlanActivityEmail', () => {
       ['assignment', 'mention', 'access'],
       fridayAtNine,
       100,
+      [],
     );
     expect(store.reserveDigest).toHaveBeenCalledExactlyOnceWith(
       'ines',

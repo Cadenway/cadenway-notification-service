@@ -7,6 +7,7 @@ import type { AcceptInboxDeliveryAuthorization } from '../../../../application/u
 import type { StageInboxDeliveries } from '../../../../application/use-cases/commands/inbox/stage-inbox-deliveries/stage-inbox-deliveries.use-case.js';
 import { StageTaskNotificationFact } from '../../../../application/use-cases/commands/inbox/stage-task-notification-fact/stage-task-notification-fact.use-case.js';
 import { TaskInboxEventsHandler } from './task-inbox-events.handler.js';
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 
 type EventName = keyof typeof eventSchemas;
 type Subscription = EventSubscription<typeof eventSchemas, EventName>;
@@ -43,7 +44,7 @@ const TASK = {
 };
 
 /** Registers the real adapters and dispatches their published schema output without a broker. */
-async function harness() {
+async function harness(status: 'active' | 'pending' | 'deleted' = 'active') {
   const subscriptions: Subscription[] = [];
   const consumers = {
     subscribe: (value: Subscription): Promise<void> => {
@@ -58,6 +59,7 @@ async function harness() {
     consumers,
     new StageTaskNotificationFact({ execute: stage }, { enqueue: enqueueActivity }),
     { execute: accept } as unknown as AcceptInboxDeliveryAuthorization,
+    new ReadOrganizationActivity({ read: () => Promise.resolve(status) }),
   );
   await handler.onApplicationBootstrap();
 
@@ -126,6 +128,20 @@ describe('TaskInboxEventsHandler', () => {
       occurredAt: ENVELOPE.occurredAt,
       version: ENVELOPE.version,
     });
+  });
+
+  it('drops every fact of an organization deleted for good, decisions included', async () => {
+    const { deliver, stage, enqueueActivity, accept } = await harness('deleted');
+    await deliver('task.assigned.v1', { ...ENVELOPE, ...TASK, assigneeId: CAMILLE });
+    expect(stage).not.toHaveBeenCalled();
+    expect(enqueueActivity).not.toHaveBeenCalled();
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  it('keeps staging the facts of an organization whose deletion is only pending', async () => {
+    const { deliver, stage } = await harness('pending');
+    await deliver('task.assigned.v1', { ...ENVELOPE, ...TASK, assigneeId: CAMILLE });
+    expect(stage).toHaveBeenCalledTimes(1);
   });
 
   it('uses only the optional committed watcher audience for a status change', async () => {

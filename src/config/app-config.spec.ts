@@ -41,6 +41,7 @@ describe('appConfigSchema', () => {
       INTERNAL_TOKEN_PRIVATE_JWK: notificationKey,
       IDENTITY_SERVICE_URL: 'http://identity-service:3010',
       QUOTA_ALERTS_V2_ENABLED: false,
+      NOTIFICATION_ORGANIZATION_DELETION_ENABLED: false,
       INTERNAL_TOKEN_TRUSTED_ISSUERS: {
         'api-gateway': [
           {
@@ -94,6 +95,25 @@ describe('appConfigSchema', () => {
     expect(() =>
       loadConfig(appConfigSchema, { ...complete, SALES_CONTACT_EMAIL: 'sales team' }),
     ).toThrow(/SALES_CONTACT_EMAIL/u);
+  });
+
+  it('keeps the deletion of organizations off unless enabled with Identity and Organization', () => {
+    expect(loadConfig(appConfigSchema, complete).NOTIFICATION_ORGANIZATION_DELETION_ENABLED).toBe(
+      false,
+    );
+    expect(
+      loadConfig(appConfigSchema, {
+        ...complete,
+        ORGANIZATION_SERVICE_URL: 'http://organization-service:3011',
+        NOTIFICATION_ORGANIZATION_DELETION_ENABLED: 'true',
+      }).NOTIFICATION_ORGANIZATION_DELETION_ENABLED,
+    ).toBe(true);
+    expect(() =>
+      loadConfig(appConfigSchema, {
+        ...complete,
+        NOTIFICATION_ORGANIZATION_DELETION_ENABLED: 'true',
+      }),
+    ).toThrow(/NOTIFICATION_ORGANIZATION_DELETION_ENABLED/u);
   });
 
   it('keeps the v2 quota alerts off unless explicitly enabled, and refuses another value', () => {

@@ -29,14 +29,18 @@ const atelierNordApiCalls: QuotaThresholdReachedV2 = eventSchemas[QUOTA_THRESHOL
 );
 
 /** Subscribes the handler and returns the registered delivery callback. */
-async function setup(): Promise<{
+async function setup(status: 'active' | 'pending' | 'deleted' = 'active'): Promise<{
   readonly subscription: Subscription;
   readonly execute: ReturnType<typeof vi.fn<RequestQuotaAlert['execute']>>;
   readonly deliver: (event: QuotaThresholdReachedV2) => Promise<void>;
 }> {
   const subscribe = vi.fn<EventConsumers['subscribe']>().mockResolvedValue(undefined);
   const execute = vi.fn<RequestQuotaAlert['execute']>().mockResolvedValue('staged');
-  await new QuotaThresholdReachedV2Handler({ subscribe }, { execute }).onApplicationBootstrap();
+  await new QuotaThresholdReachedV2Handler(
+    { subscribe },
+    { execute },
+    { execute: () => Promise.resolve(status) },
+  ).onApplicationBootstrap();
   const [call] = subscribe.mock.calls;
   if (call === undefined) throw new Error('The handler did not subscribe.');
   const [subscription] = call;
@@ -72,6 +76,14 @@ describe('QuotaThresholdReachedV2Handler', () => {
       schemas: eventSchemas,
       deliverPolicy: 'new',
     });
+  });
+
+  it('drops a crossing of an organization deleted for good', async () => {
+    const { execute, deliver } = await setup('deleted');
+
+    await deliver(atelierNordApiCalls);
+
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('stages a monthly allowance crossing with its month and Billing quota version', async () => {

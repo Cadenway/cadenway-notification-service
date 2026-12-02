@@ -113,6 +113,13 @@
       "when": 1796184534769,
       "tag": "0015_quota_alert_crossings",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796201961668,
+      "tag": "0016_organization_deletion",
+      "breakpoints": true
     }
   ]
 }

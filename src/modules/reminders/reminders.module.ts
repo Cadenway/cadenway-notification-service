@@ -1,8 +1,15 @@
 import { TenantTransactionRunner } from '@cadenway/nest-common/database';
 import { JobsService } from '@cadenway/nest-jobs';
 import { Module } from '@nestjs/common';
+import { z } from 'zod';
 
 import { REQUEST_REMINDER_AUTHORIZATION_QUEUE } from '../../config/job-queues.js';
+import { guardOrganizationWrites } from '../../infrastructure/persistence/guard-organization-writes.js';
+import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
+import { ReadOrganizationStatus } from '../organization-lifecycle/public/deletion/read-organization-status.js';
+import { ReadOrganizationActivity } from './application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
+import { EraseRemindersOrganizationData } from './application/use-cases/commands/erasure/erase-reminders-organization-data/erase-reminders-organization-data.use-case.js';
+import { DrizzleRemindersOrganizationErasure } from './infrastructure/persistence/drizzle/repositories/erasure/drizzle-reminders-organization-erasure.repository.js';
 import { CompleteReminder } from './application/use-cases/commands/reminder/complete-reminder/complete-reminder.use-case.js';
 import { DeleteReminder } from './application/use-cases/commands/reminder/delete-reminder/delete-reminder.use-case.js';
 import { SetTaskReminder } from './application/use-cases/commands/reminder/set-task-reminder/set-task-reminder.use-case.js';
@@ -25,8 +32,23 @@ import { ReminderAuthorizationHandler } from './presentation/messaging/handlers/
 
 /** Composition boundary for scheduling and delivering personal task reminders. */
 @Module({
+  imports: [OrganizationLifecycleModule],
   controllers: [RemindersController],
   providers: [
+    {
+      provide: ReadOrganizationActivity,
+      inject: [ReadOrganizationStatus],
+      useFactory: (status: ReadOrganizationStatus): ReadOrganizationActivity =>
+        new ReadOrganizationActivity({
+          read: (organizationId) => status.execute({ organizationId }),
+        }),
+    },
+    {
+      provide: EraseRemindersOrganizationData,
+      inject: [TenantTransactionRunner],
+      useFactory: (tenant: TenantTransactionRunner): EraseRemindersOrganizationData =>
+        new EraseRemindersOrganizationData(new DrizzleRemindersOrganizationErasure(tenant)),
+    },
     ReminderDeliveryOutbox,
     {
       provide: DrizzleReminderCandidatesReader,
@@ -36,28 +58,43 @@ import { ReminderAuthorizationHandler } from './presentation/messaging/handlers/
     },
     {
       provide: DrizzleRemindersUnitOfWork,
-      inject: [TenantTransactionRunner, JobsService],
+      inject: [TenantTransactionRunner, JobsService, ReadOrganizationActivity],
       useFactory: (
         runner: TenantTransactionRunner,
         jobs: JobsService,
+        organizations: ReadOrganizationActivity,
       ): DrizzleRemindersUnitOfWork =>
-        new DrizzleRemindersUnitOfWork(runner, async (scope, reminder) => {
-          const { id, userId, scheduleVersion, remindAt } = reminder.snapshot;
-          await jobs.enqueue(
-            scope,
-            REQUEST_REMINDER_AUTHORIZATION_QUEUE,
-            { reminderId: id, userId, scheduleVersion, retryCount: 0, previousAttemptId: null },
-            { occurrenceKey: `${id}:${String(scheduleVersion)}`, startAfter: new Date(remindAt) },
-          );
-        }),
+        // The routes read the tombstone first in the transaction that writes the reminder.
+        new DrizzleRemindersUnitOfWork(
+          guardOrganizationWrites(
+            runner,
+            async (organizationId) =>
+              (await organizations.execute({ organizationId })) === 'deleted',
+          ),
+          async (scope, reminder) => {
+            const { id, userId, scheduleVersion, remindAt } = reminder.snapshot;
+            await jobs.enqueue(
+              scope,
+              REQUEST_REMINDER_AUTHORIZATION_QUEUE,
+              { reminderId: id, userId, scheduleVersion, retryCount: 0, previousAttemptId: null },
+              { occurrenceKey: `${id}:${String(scheduleVersion)}`, startAfter: new Date(remindAt) },
+            );
+          },
+        ),
     },
     {
       provide: DrizzleReminderAuthorizationUnitOfWork,
-      inject: [TenantTransactionRunner, ReminderDeliveryOutbox, JobsService],
+      inject: [
+        TenantTransactionRunner,
+        ReminderDeliveryOutbox,
+        JobsService,
+        ReadOrganizationActivity,
+      ],
       useFactory: (
         runner: TenantTransactionRunner,
         outbox: ReminderDeliveryOutbox,
         jobs: JobsService,
+        organizations: ReadOrganizationActivity,
       ): DrizzleReminderAuthorizationUnitOfWork =>
         new DrizzleReminderAuthorizationUnitOfWork(
           runner,
@@ -71,6 +108,24 @@ import { ReminderAuthorizationHandler } from './presentation/messaging/handlers/
               { reminderId, userId, scheduleVersion, retryCount, previousAttemptId: attemptId },
               { occurrenceKey: attemptId, startAfter: new Date(runAt) },
             );
+          },
+          {
+            readStatus: (scope) =>
+              organizations.execute({ organizationId: z.uuid().parse(scope.organizationId) }),
+            defer: async (scope, deferral) => {
+              const { reminderId, userId, scheduleVersion, retryCount, previousAttemptId, runAt } =
+                deferral;
+              // One postponed job per check: the key names the attempt chain and the instant.
+              await jobs.enqueue(
+                scope,
+                REQUEST_REMINDER_AUTHORIZATION_QUEUE,
+                { reminderId, userId, scheduleVersion, retryCount, previousAttemptId },
+                {
+                  occurrenceKey: `${reminderId}:${String(scheduleVersion)}:${previousAttemptId ?? 'first'}:pending:${String(runAt)}`,
+                  startAfter: new Date(runAt),
+                },
+              );
+            },
           },
         ),
     },
@@ -156,5 +211,6 @@ import { ReminderAuthorizationHandler } from './presentation/messaging/handlers/
         ),
     },
   ],
+  exports: [EraseRemindersOrganizationData],
 })
 export class RemindersModule {}

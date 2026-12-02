@@ -210,6 +210,33 @@ export const ERASE_SALES_REQUESTS_QUEUE: string = 'sales-request.erase';
 export const ERASE_SALES_REQUESTS_CRON: string = '0 * * * *';
 
 /**
+ * Sends one e-mail of the deletion of an organization to its owner (scheduled, cancelled or
+ * deleted). The payload is the id of its row in `organization_deletion_emails`, which is also the
+ * occurrence key, enqueued in the tenant transaction that applies the step.
+ */
+export const SEND_ORGANIZATION_DELETION_EMAIL_QUEUE: string = 'organization-deletion.send-email';
+
+/** Attempts a deletion e-mail gets, the first one included: `retryLimit + 1` of its queue. */
+export const SEND_ORGANIZATION_DELETION_EMAIL_MAX_ATTEMPTS: number = 5;
+
+/**
+ * Erases, in bounded batches, the data every module keeps of an organization deleted for good. The
+ * payload is the round number; the organization is that of the job. A round that runs out of its
+ * budget enqueues the next one.
+ */
+export const ERASE_ORGANIZATION_QUEUE: string = 'organization-deletion.erase';
+
+/**
+ * Pages the tombstone export of organization-service (`GET /internal/v1/deleted-organizations`) to
+ * apply the deletions this service missed, and resumes the erasures that did not finish. A system
+ * job without payload.
+ */
+export const RECOVER_DELETED_ORGANIZATIONS_QUEUE: string = 'organization-deletion.recover';
+
+/** Runs the recovery every 15 minutes, in UTC. */
+export const RECOVER_DELETED_ORGANIZATIONS_CRON: string = '*/15 * * * *';
+
+/**
  * Constant jobQueues
  *
  * @description
@@ -257,6 +284,11 @@ export const ERASE_SALES_REQUESTS_CRON: string = '0 * * * *';
  * screen: 4 retries with backoff from 30 seconds, capped at 10 minutes, 120 seconds per attempt; a
  * job that waited a day without starting is deleted, and the hourly `sales-request.erase` sweep
  * then settles its request, once pg-boss holds no waiting, retrying or running job for it.
+ *
+ * The `organization-deletion.*` queues: the owner e-mails retry like the invitation e-mails and
+ * keep their finished rows a week; an erasure round gets 10 minutes and ten retries with backoff,
+ * since it is resumable and also resumed by the recovery sweep; the recovery runs a few short HTTP
+ * pages and statements.
  *
  * @type {readonly JobQueueDeclaration[]}
  */
@@ -448,6 +480,38 @@ export const jobQueues: readonly JobQueueDeclaration[] = [
     retryDelaySeconds: 30,
     retryBackoff: false,
     expireInSeconds: 60,
+    retentionSeconds: 900,
+    deleteAfterSeconds: 3_600,
+    deadLetterRetentionSeconds: 86_400,
+  },
+  {
+    name: SEND_ORGANIZATION_DELETION_EMAIL_QUEUE,
+    retryLimit: SEND_ORGANIZATION_DELETION_EMAIL_MAX_ATTEMPTS - 1,
+    retryDelaySeconds: 30,
+    retryBackoff: true,
+    retryDelayMaxSeconds: 600,
+    expireInSeconds: 120,
+    retentionSeconds: 86_400,
+    deleteAfterSeconds: 604_800,
+    deadLetterRetentionSeconds: 604_800,
+  },
+  {
+    name: ERASE_ORGANIZATION_QUEUE,
+    retryLimit: 10,
+    retryDelaySeconds: 30,
+    retryBackoff: true,
+    retryDelayMaxSeconds: 600,
+    expireInSeconds: 600,
+    retentionSeconds: 86_400,
+    deleteAfterSeconds: 604_800,
+    deadLetterRetentionSeconds: 604_800,
+  },
+  {
+    name: RECOVER_DELETED_ORGANIZATIONS_QUEUE,
+    retryLimit: 2,
+    retryDelaySeconds: 30,
+    retryBackoff: false,
+    expireInSeconds: 300,
     retentionSeconds: 900,
     deleteAfterSeconds: 3_600,
     deadLetterRetentionSeconds: 86_400,

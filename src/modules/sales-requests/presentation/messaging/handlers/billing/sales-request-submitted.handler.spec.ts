@@ -27,6 +27,9 @@ const atelierNordRequest: SalesRequestSubmittedV1 = eventSchemas[
   requesterEmail: 'camille.martin@ateliernord.fr',
 });
 
+/** Organization status of an organization that is not being deleted. */
+const active = { execute: () => Promise.resolve('active' as const) };
+
 describe('SalesRequestSubmittedHandler', () => {
   beforeAll(() => {
     // The handler logs each outcome; the console of the test run stays quiet.
@@ -39,7 +42,7 @@ describe('SalesRequestSubmittedHandler', () => {
 
   it('subscribes its durable consumer to the restricted event with the contract schemas', async () => {
     const subscribe = vi.fn<EventConsumers['subscribe']>().mockResolvedValue(undefined);
-    const handler = new SalesRequestSubmittedHandler({ subscribe }, { execute: vi.fn() });
+    const handler = new SalesRequestSubmittedHandler({ subscribe }, { execute: vi.fn() }, active);
 
     await handler.onApplicationBootstrap();
 
@@ -57,7 +60,7 @@ describe('SalesRequestSubmittedHandler', () => {
     const execute = vi
       .fn<RecordSalesRequest['execute']>()
       .mockResolvedValue({ outcome: 'queued', deliveryId: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d70' });
-    const handler = new SalesRequestSubmittedHandler({ subscribe: vi.fn() }, { execute });
+    const handler = new SalesRequestSubmittedHandler({ subscribe: vi.fn() }, { execute }, active);
 
     await handler.handle(atelierNordRequest);
 
@@ -85,9 +88,22 @@ describe('SalesRequestSubmittedHandler', () => {
     const execute = vi
       .fn<RecordSalesRequest['execute']>()
       .mockResolvedValue({ outcome: 'duplicate' });
-    const handler = new SalesRequestSubmittedHandler({ subscribe: vi.fn() }, { execute });
+    const handler = new SalesRequestSubmittedHandler({ subscribe: vi.fn() }, { execute }, active);
 
     await expect(handler.handle(atelierNordRequest)).resolves.toBeUndefined();
+  });
+
+  it('drops a request of an organization deleted for good', async () => {
+    const execute = vi.fn<RecordSalesRequest['execute']>();
+    const handler = new SalesRequestSubmittedHandler(
+      { subscribe: vi.fn() },
+      { execute },
+      { execute: () => Promise.resolve('deleted') },
+    );
+
+    await handler.handle(atelierNordRequest);
+
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('refuses, through the contract schema, a payload with an unknown member', () => {

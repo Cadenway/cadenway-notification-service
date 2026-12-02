@@ -32,6 +32,7 @@ function fixture() {
     supersede: vi.fn<ActivityDeliveryStore['supersede']>(),
     enqueuePlan: vi.fn<ActivityDeliveryStore['enqueuePlan']>(),
     finish: vi.fn<ActivityDeliveryStore['finish']>(),
+    releaseCandidates: vi.fn(),
     release: vi.fn<ActivityDeliveryStore['release']>(),
   } satisfies ActivityDeliveryStore;
   const runTenant = vi.fn();

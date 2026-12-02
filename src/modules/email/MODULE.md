@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Sends the e-mails of the service. In this version, seventeen e-mails, from the Emails artboard of the
+Sends the e-mails of the service. In this version, twenty e-mails, from the Emails artboard of the
 mockup or new copy in its style, plus a notice for organization quotas. Every e-mail to a person is in
 English, or in French when its language tag is French (`fr`, `fr-*`); the French names below are
 those of the mockup:
@@ -21,7 +21,11 @@ those of the mockup:
 - a quota notice for the current administrators of an organization when usage reaches its threshold
   (new copy, `quota-alert`), in English, or in French for a French account, with a short preheader of
   the counts; the monthly API call and automation run allowances name the month and its reset date;
-- an English e-mail to the sales mailbox for each Enterprise sales request (new copy, `sales-request`).
+- an English e-mail to the sales mailbox for each Enterprise sales request (new copy, `sales-request`);
+- the e-mails of the deletion of an organization to its owner (new copy in the style of
+  "Suppression du compte", `organization-deletion-scheduled`, `organization-deletion-cancelled` and
+  `organization-deleted`), always sent, in English or in French for a French account; the
+  scheduling links "Cancel deletion" to the organization picker (`/organizations`).
 
 It owns the send logs of these e-mails, the content of the ones not sent yet, their templates and
 their jobs. It does not own the codes and reset links (identity-service issues, hashes and checks
@@ -31,13 +35,15 @@ with later phases.
 
 ## Public entry points
 
-| Entry point                                     | Consumers                                                  |
-| ----------------------------------------------- | ---------------------------------------------------------- |
-| `email.module`                                  | activity-digests, quota-alerts, sales-requests, site-forms |
-| `public/activity-notice/send-activity-notice`   | activity-digests                                           |
-| `public/quota-alert/send-quota-alert-email`     | quota-alerts                                               |
-| `public/sales-request/send-sales-request-email` | sales-requests                                             |
-| `public/site-contact/send-site-contact-email`   | site-forms                                                 |
+| Entry point                                                     | Consumers                                                                         |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `email.module`                                                  | activity-digests, organization-deletion, quota-alerts, sales-requests, site-forms |
+| `public/activity-notice/send-activity-notice`                   | activity-digests                                                                  |
+| `public/quota-alert/send-quota-alert-email`                     | quota-alerts                                                                      |
+| `public/sales-request/send-sales-request-email`                 | sales-requests                                                                    |
+| `public/site-contact/send-site-contact-email`                   | site-forms                                                                        |
+| `public/organization-deletion/send-organization-deletion-email` | organization-deletion                                                             |
+| `public/erasure/erase-invitation-email-organization-data`       | organization-deletion                                                             |
 
 `EmailModule` exports `SendActivityNotice` for the activity delivery job. Activity Digests
 owns preferences and current authorization checks, and records the send outcome.
@@ -49,6 +55,11 @@ Sales Requests owns the stored request, its jobs and its retention for `SendSale
 Email renders the `sales-request` template and sends it to the mailbox the caller passes, with the
 caller's reply address as `Reply-To` (`OutgoingEmail.replyTo`) and `sales-<delivery id>` as the
 stable Message-ID.
+Organization Deletion owns the steps, the recipient and the jobs of `SendOrganizationDeletionEmail`;
+Email renders `organization-deletion-scheduled`, `organization-deletion-cancelled` or
+`organization-deleted` and sends it with `organization-deletion-<job id>` as the stable Message-ID,
+without `List-Unsubscribe`. `EraseInvitationEmailOrganizationData` deletes one batch of the
+invitation deliveries of an organization deleted for good, their pending content by cascade.
 
 ## Owned tables
 
@@ -122,6 +133,10 @@ event whose `expiresAt` does not come after its `occurredAt` and within 8 days (
 contract and a day of tolerance) breaks the contract and becomes a dead letter. The
 `deadLetterPayloadDropEvents` policy retains only diagnostics for the operator. The inviter can
 send the invitation again.
+
+Once `organization.deleted.v1` of an organization is applied (organization lifecycle), every later
+fact of it is dropped before any write: the handler reads the status first in its tenant
+transaction, under the lock that orders it with the tombstone.
 
 ## Invariants
 

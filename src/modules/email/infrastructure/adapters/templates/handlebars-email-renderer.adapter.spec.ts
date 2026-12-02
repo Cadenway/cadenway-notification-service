@@ -98,6 +98,86 @@ describe('HandlebarsEmailRenderer', () => {
     },
   );
 
+  describe('organization deletion', () => {
+    const scheduledAt = new Date('2026-12-02T10:00:00Z');
+    const deleteAt = new Date('2027-01-01T10:00:00Z');
+
+    it('renders the scheduling in English with the date, the delay and the cancel link', () => {
+      const email = renderer.renderOrganizationDeletion({
+        kind: 'scheduled',
+        language: 'en-US',
+        timeZone: 'Europe/Paris',
+        organizationName: 'Atelier <Nord>',
+        scheduledAt,
+        deleteAt,
+      });
+      expect(email.subject).toBe('The deletion of your organization is scheduled');
+      expect(email.subject.length).toBeLessThanOrEqual(60);
+      expect(preheaderOf(email.html)).toContain(
+        'Your organization will be deleted on January 1, 2027. You can still cancel.',
+      );
+      expect(email.html).toContain('Atelier &lt;Nord&gt;');
+      expect(email.html).not.toContain('Atelier <Nord>');
+      expect(email.html).toContain(`href="${WEB_APP_URL}/organizations"`);
+      expect(email.text).toContain('DELETION SCHEDULED FOR JANUARY 1');
+      expect(email.text).toContain(
+        'the organization Atelier <Nord> and its data will be permanently deleted in 30 days',
+      );
+      expect(email.text).toContain(`Cancel deletion: ${WEB_APP_URL}/organizations\n`);
+      expect(email.text).not.toContain('List-Unsubscribe');
+    });
+
+    it('renders the scheduling in French for a French account', () => {
+      const email = renderer.renderOrganizationDeletion({
+        kind: 'scheduled',
+        language: 'fr',
+        timeZone: 'Europe/Paris',
+        organizationName: 'Atelier Nord',
+        scheduledAt,
+        deleteAt,
+      });
+      expect(email.subject).toBe('La suppression de votre organisation est programmée');
+      expect(preheaderOf(email.html)).toContain(
+        'Votre organisation sera supprimée le 1er janvier 2027',
+      );
+      expect(email.text).toContain('SUPPRESSION PROGRAMMÉE LE 1ER JANVIER');
+      expect(email.text).toContain(`Annuler la suppression : ${WEB_APP_URL}/organizations\n`);
+    });
+
+    it.each([
+      ['en', 'Atelier Nord', 'the organization “Atelier Nord”'],
+      ['en', null, 'your organization'],
+      ['fr-FR', 'Atelier Nord', 'l’organisation « Atelier Nord »'],
+      ['fr-FR', null, 'votre organisation'],
+    ])(
+      'renders the cancellation for %s naming the organization when known',
+      (language, organizationName, label) => {
+        const email = renderer.renderOrganizationDeletion({
+          kind: 'cancelled',
+          language,
+          timeZone: 'Europe/Paris',
+          organizationName,
+        });
+        expect(email.subject.length).toBeLessThanOrEqual(60);
+        expect(email.text).toContain(label);
+        expect(preheaderOf(email.html).length).toBeLessThanOrEqual(90);
+      },
+    );
+
+    it('renders the final deletion with the name of the organization', () => {
+      const email = renderer.renderOrganizationDeletion({
+        kind: 'deleted',
+        language: 'en',
+        timeZone: 'Europe/Paris',
+        organizationName: 'Atelier Nord',
+      });
+      expect(email.subject).toBe('Your organization was deleted');
+      expect(email.text).toContain(
+        'As scheduled, the organization Atelier Nord and its data were permanently deleted.',
+      );
+    });
+  });
+
   describe('quota alerts', () => {
     /** Normalizes the narrow no-break spaces of French numbers for comparison. */
     function plain(value: string): string {

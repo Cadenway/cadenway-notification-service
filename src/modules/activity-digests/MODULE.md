@@ -8,7 +8,15 @@ profiles, Task owns current access to its resources, and Email owns rendering an
 
 ## Public entry points
 
-None.
+| Entry point                                               | Consumers             |
+| --------------------------------------------------------- | --------------------- |
+| `activity-digests.module`                                 | organization-deletion |
+| `public/erasure/erase-activity-digests-organization-data` | organization-deletion |
+| `public/digest/resume-organization-digests`               | organization-deletion |
+
+`ActivityDigestsModule` exports `EraseActivityDigestsOrganizationData`, which deletes one batch of
+the candidates and authorization attempts of an organization deleted for good; the account-owned
+occurrences stay and find no candidate of it.
 
 ## Owned tables
 
@@ -34,6 +42,10 @@ also emit with separate correlations. Task owns the decision.
 - `task.notification-delivery-authorized.v1` is consumed on the dedicated
   `activity-task-delivery-authorized` durable and accepts only a Task system decision for a
   current activity correlation. Inbox keeps its own decision durable.
+
+Once `organization.deleted.v1` of an organization is applied (organization lifecycle), every later
+fact of it is dropped before any write: the handler reads the status first in its tenant
+transaction, under the lock that orders it with the tombstone.
 
 ## Invariants
 
@@ -63,6 +75,18 @@ also emit with separate correlations. Task owns the decision.
   home and the account's notification settings. The current contract has no one-click opt-out.
 - Bound scans with ordered cursor pagination and a page limit. Bound retries and surface
   exhausted jobs through the shared job failure handling.
+
+- While the deletion of an organization is pending, planning leaves its candidates unassigned and
+  plans the account again at the next quarter hour, and delivery leaves out the items of it that
+  were assigned before the scheduling, detaches them unsettled from the occurrence in the
+  transaction that completes it, and plans the account again; an individual occurrence whose only
+  item is held is superseded instead, so planning reopens it. Just before the e-mail leaves,
+  delivery reads the status of the counted organizations again: if one was scheduled for deletion
+  or deleted since the claim, nothing leaves and the occurrence is planned again. At a
+  cancellation, `ResumeOrganizationDigests` plans at once every account with unassigned candidates
+  of the organization. The candidates of an organization deleted for good are never planned, left out and
+  settled at delivery, and the erasure deletes them; the intake of the source handoff stages
+  nothing for it, reading the tombstone first in its tenant transaction.
 
 ## Transactions
 

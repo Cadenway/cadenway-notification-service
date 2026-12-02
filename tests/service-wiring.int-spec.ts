@@ -128,6 +128,9 @@ const serviceTables = [
   'inbox_notifications',
   'invitation_email_deliveries',
   'notification_preferences',
+  'organization_deletion_emails',
+  'organization_deletion_recovery',
+  'organization_deletion_states',
   'outbox_events',
   'pending_code_emails',
   'pending_invitation_emails',
@@ -145,7 +148,7 @@ const serviceTables = [
 ] as const;
 
 /** The migrations of the service, all applied by the migrator. */
-const migrationCount = 16;
+const migrationCount = 17;
 
 const inboxCursorIndex = 'inbox_notifications_unread_subject_cursor_index';
 
@@ -1005,6 +1008,21 @@ describe('notification-service wiring', () => {
       { relname: 'inbox_notifications', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'invitation_email_deliveries', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'notification_preferences', relrowsecurity: true, relforcerowsecurity: true },
+      {
+        relname: 'organization_deletion_emails',
+        relrowsecurity: true,
+        relforcerowsecurity: true,
+      },
+      {
+        relname: 'organization_deletion_recovery',
+        relrowsecurity: true,
+        relforcerowsecurity: true,
+      },
+      {
+        relname: 'organization_deletion_states',
+        relrowsecurity: true,
+        relforcerowsecurity: true,
+      },
       { relname: 'outbox_events', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'pending_code_emails', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'pending_invitation_emails', relrowsecurity: true, relforcerowsecurity: true },
@@ -1063,6 +1081,18 @@ describe('notification-service wiring', () => {
       {
         tablename: 'notification_preferences',
         policyname: 'notification_preferences_system_access',
+      },
+      {
+        tablename: 'organization_deletion_emails',
+        policyname: 'organization_deletion_emails_organization_isolation',
+      },
+      {
+        tablename: 'organization_deletion_recovery',
+        policyname: 'organization_deletion_recovery_system_access',
+      },
+      {
+        tablename: 'organization_deletion_states',
+        policyname: 'organization_deletion_states_organization_isolation',
       },
       { tablename: 'outbox_events', policyname: 'outbox_events_organization_isolation' },
       { tablename: 'pending_code_emails', policyname: 'pending_code_emails_system_access' },

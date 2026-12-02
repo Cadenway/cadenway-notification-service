@@ -87,10 +87,10 @@ describe('DrizzleActivityEmail', () => {
   it('refuses a mismatched account and an oversized page before reading its candidates', async () => {
     const { repository, db } = fixture();
     await expect(
-      repository.listPendingCandidateIds(batchId, ['assignment'], null, 100),
+      repository.listPendingCandidateIds(batchId, ['assignment'], null, 100, []),
     ).rejects.toThrow('Activity email account scope does not match');
     await expect(
-      repository.listPendingCandidateIds(account, ['assignment'], null, 101),
+      repository.listPendingCandidateIds(account, ['assignment'], null, 101, []),
     ).rejects.toThrow(RangeError);
     expect(db.select).not.toHaveBeenCalled();
   });
@@ -99,7 +99,7 @@ describe('DrizzleActivityEmail', () => {
     const { repository, selectQuery } = fixture();
     selectQuery.limit.mockResolvedValue([{ id: candidateId }]);
     await expect(
-      repository.listPendingCandidateIds(account, ['assignment'], null, 100),
+      repository.listPendingCandidateIds(account, ['assignment'], null, 100, []),
     ).resolves.toEqual([candidateId]);
     expect(selectQuery.limit).toHaveBeenCalledExactlyOnceWith(101);
   });

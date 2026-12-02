@@ -5,6 +5,7 @@ import {
 import type { EventConsumers } from '@cadenway/nest-messaging';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 
+import type { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 import type { RequestQuotaAlert } from '../../../../application/use-cases/commands/alerts/request-quota-alert/request-quota-alert.use-case.js';
 
 /**
@@ -19,6 +20,7 @@ export class QuotaThresholdReachedHandler implements OnApplicationBootstrap {
   public constructor(
     private readonly consumers: Pick<EventConsumers, 'subscribe'>,
     private readonly request: Pick<RequestQuotaAlert, 'execute'>,
+    private readonly organizations: Pick<ReadOrganizationActivity, 'execute'>,
   ) {}
   // #endregion
 
@@ -33,6 +35,11 @@ export class QuotaThresholdReachedHandler implements OnApplicationBootstrap {
       handle: async (event, { signal }) => {
         signal.throwIfAborted();
         if (event.actor.type !== 'system' || event.actor.id !== 'billing-service') return;
+        // A crossing of an organization deleted for good is dropped.
+        if (
+          (await this.organizations.execute({ organizationId: event.organizationId })) === 'deleted'
+        )
+          return;
         await this.request.execute({
           organizationId: event.organizationId,
           quotaVersion: event.version,

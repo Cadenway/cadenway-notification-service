@@ -22,6 +22,7 @@ export class DrizzleReminderAuthorizationUnitOfWork implements ReminderAuthoriza
       scope: TransactionScope,
       retry: ReminderAuthorizationRetry,
     ) => Promise<void>,
+    private readonly pause: ConstructorParameters<typeof DrizzleReminderAuthorization>[5],
   ) {}
   // #endregion
 
@@ -42,6 +43,7 @@ export class DrizzleReminderAuthorizationUnitOfWork implements ReminderAuthoriza
           (attempt) => this.writeRequest(scope, attempt),
           (fact) => this.writeDue(scope, fact),
           (retry) => this.scheduleRetry(scope, retry),
+          this.pause,
         ),
       );
     });

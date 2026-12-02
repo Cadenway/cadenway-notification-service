@@ -29,13 +29,17 @@ const preferences: ActivityEmailPreferences = {
 };
 
 const permit: ActivityDeliveryDecision = {
+  organizationId: 'atelier-nord',
   recipientId: 'ines',
   kind: 'mention',
   outcome: 'permitted',
   validUntil: 200,
 };
 
-function fixture(clock: () => number = () => 100) {
+function fixture(
+  clock: () => number = () => 100,
+  inactive: readonly { organizationId: string; status: 'pending' | 'deleted' }[] = [],
+) {
   const store = {
     lockAttempt: vi.fn<ActivityDeliveryStore['lockAttempt']>(),
     finishAttempt: vi.fn<ActivityDeliveryStore['finishAttempt']>(),
@@ -60,6 +64,7 @@ function fixture(clock: () => number = () => 100) {
       .fn<ActivityDeliveryStore['listDeliveryDecisions']>()
       .mockResolvedValue([permit]),
     finish: vi.fn<ActivityDeliveryStore['finish']>().mockResolvedValue(true),
+    releaseCandidates: vi.fn(),
     release: vi.fn<ActivityDeliveryStore['release']>().mockResolvedValue(undefined),
     supersede: vi.fn<ActivityDeliveryStore['supersede']>().mockResolvedValue(true),
     enqueuePlan: vi.fn<ActivityDeliveryStore['enqueuePlan']>().mockResolvedValue(undefined),
@@ -74,8 +79,20 @@ function fixture(clock: () => number = () => 100) {
       .mockResolvedValue(recipient),
   };
   const email = { send: vi.fn().mockResolvedValue(undefined) };
+  const organizations = {
+    listInactive: vi
+      .fn<
+        (
+          ids: readonly string[],
+        ) => Promise<readonly { organizationId: string; status: 'pending' | 'deleted' }[]>
+      >()
+      .mockImplementation((ids) =>
+        Promise.resolve(inactive.filter(({ organizationId }) => ids.includes(organizationId))),
+      ),
+  };
   return {
-    useCase: new SendActivityEmail(recipients, work, email, clock),
+    useCase: new SendActivityEmail(recipients, work, email, clock, organizations),
+    organizations,
     store,
     recipients,
     email,
@@ -129,6 +146,78 @@ describe('SendActivityEmail', () => {
       expect(store.release).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, 'lease');
     },
   );
+
+  it('holds the items of a pending deletion unsettled and plans the account again', async () => {
+    const { useCase, store, email } = fixture(
+      () => 100,
+      [
+        { organizationId: 'studio-pivot', status: 'pending' },
+        { organizationId: 'old-agency', status: 'deleted' },
+      ],
+    );
+    store.listDeliveryDecisions.mockResolvedValue([
+      permit,
+      { ...permit, organizationId: 'studio-pivot' },
+      { ...permit, organizationId: 'old-agency' },
+    ]);
+    expect(await useCase.execute(input)).toBe('sent');
+    expect(email.send).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }));
+    expect(store.releaseCandidates).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, [
+      'studio-pivot',
+    ]);
+    expect(store.releaseCandidates.mock.invocationCallOrder[0]).toBeLessThan(
+      store.finish.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(store.enqueuePlan).toHaveBeenCalledExactlyOnceWith('ines', 100);
+  });
+
+  it('sends nothing when the deletion of a counted organization was scheduled since the claim', async () => {
+    const { useCase, store, email, organizations } = fixture();
+    organizations.listInactive
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ organizationId: 'atelier-nord', status: 'pending' }]);
+
+    expect(await useCase.execute(input)).toBe('pending');
+    expect(organizations.listInactive).toHaveBeenLastCalledWith(['atelier-nord']);
+    expect(email.send).not.toHaveBeenCalled();
+    expect(store.supersede).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, 'lease');
+    expect(store.finish).not.toHaveBeenCalled();
+  });
+
+  it('reopens an individual occurrence whose only item waits for a pending deletion', async () => {
+    const { useCase, store, email } = fixture(
+      () => 100,
+      [{ organizationId: 'atelier-nord', status: 'pending' }],
+    );
+    store.lockDueOccurrence.mockResolvedValue({
+      occurrenceId: 'occurrence',
+      generation: 1,
+      recipientId: 'ines',
+      profileVersion: 3,
+      cadence: 'each',
+    });
+    store.readPreferences.mockResolvedValue({ ...preferences, cadence: 'each' });
+
+    expect(await useCase.execute(input)).toBe('empty');
+    expect(email.send).not.toHaveBeenCalled();
+    expect(store.supersede).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, 'lease');
+    expect(store.finish).not.toHaveBeenCalled();
+    expect(store.enqueuePlan).toHaveBeenCalledExactlyOnceWith('ines', 100);
+  });
+
+  it('rolls the held items back when the lease is lost before completion', async () => {
+    const { useCase, store } = fixture(
+      () => 100,
+      [{ organizationId: 'studio-pivot', status: 'pending' }],
+    );
+    store.listDeliveryDecisions.mockResolvedValue([
+      permit,
+      { ...permit, organizationId: 'studio-pivot' },
+    ]);
+    store.finish.mockResolvedValue(false);
+    await expect(useCase.execute(input)).rejects.toThrow('Activity delivery lease was lost.');
+    expect(store.enqueuePlan).not.toHaveBeenCalled();
+  });
 
   it('finishes an empty digest when every authorized decision denies access', async () => {
     const { useCase, store, email } = fixture();

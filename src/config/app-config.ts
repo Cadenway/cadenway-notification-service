@@ -40,6 +40,13 @@ import { z } from 'zod';
  * - `QUOTA_ALERTS_V2_ENABLED`: `true` adds the `quota.threshold-reached.v2` consumer, which also
  *   alerts on the monthly API call and automation run allowances, beside the v1 one. Defaults to
  *   `false`. It takes effect only where quota alerts run (Organization and Identity configured).
+ * - `NOTIFICATION_ORGANIZATION_DELETION_ENABLED`: `true` consumes the deletion events of
+ *   organization-service (`organization.deletion-scheduled.v1`, `organization.deletion-cancelled.v1`
+ *   and `organization.deleted.v1`), e-mails the owner at each step, pauses reminders and digests
+ *   while a deletion is pending, erases the data of a deleted organization, drops every later event
+ *   of it and recovers missed deletions from the tombstone export of organization-service. Defaults
+ *   to `false`; requires `IDENTITY_SERVICE_URL`, `ORGANIZATION_SERVICE_URL` and
+ *   `INTERNAL_TOKEN_PRIVATE_JWK`.
  * - `TASK_SERVICE_URL`: enables live Task authority checks for automation notices when the
  *   Notification signer is configured and Task trusts its public key.
  *
@@ -61,6 +68,7 @@ export type AppConfig = BaseConfig &
     readonly ORGANIZATION_SERVICE_URL?: string;
     readonly TASK_SERVICE_URL?: string;
     readonly QUOTA_ALERTS_V2_ENABLED: boolean;
+    readonly NOTIFICATION_ORGANIZATION_DELETION_ENABLED: boolean;
   };
 
 /**
@@ -223,6 +231,10 @@ export const appConfigSchema: z.ZodType<AppConfig> = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    NOTIFICATION_ORGANIZATION_DELETION_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     SMTP_HOST: z.string().min(1),
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
     SMTP_ALLOW_INSECURE_LOCAL: z
@@ -271,6 +283,17 @@ export const appConfigSchema: z.ZodType<AppConfig> = z
         code: 'custom',
         path: ['SMTP_ALLOW_INSECURE_LOCAL'],
         message: 'Unencrypted SMTP is only available for an unauthenticated local test relay.',
+      });
+    }
+    if (
+      config.NOTIFICATION_ORGANIZATION_DELETION_ENABLED &&
+      (config.ORGANIZATION_SERVICE_URL === undefined || config.IDENTITY_SERVICE_URL === undefined)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['NOTIFICATION_ORGANIZATION_DELETION_ENABLED'],
+        message:
+          'The deletion of organizations requires ORGANIZATION_SERVICE_URL, IDENTITY_SERVICE_URL and INTERNAL_TOKEN_PRIVATE_JWK.',
       });
     }
     if (config.ORGANIZATION_SERVICE_URL && !config.IDENTITY_SERVICE_URL) {

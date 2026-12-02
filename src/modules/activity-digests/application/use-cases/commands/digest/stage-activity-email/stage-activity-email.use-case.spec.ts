@@ -26,7 +26,7 @@ const source = {
   status: null,
 };
 
-function fixture() {
+function fixture(status: 'active' | 'pending' | 'deleted' = 'active') {
   const store = {
     lockIntakePreferences: vi
       .fn<ActivityEmailStore['lockIntakePreferences']>()
@@ -36,6 +36,8 @@ function fixture() {
     insertCandidates: vi.fn<ActivityEmailStore['insertCandidates']>().mockResolvedValue(['ines']),
     enqueuePlan: vi.fn<ActivityEmailStore['enqueuePlan']>().mockResolvedValue(undefined),
     lockPreferences: vi.fn(),
+    listUnassignedRecipients: vi.fn(),
+    listPendingCandidateOrganizations: vi.fn(),
     listPendingCandidateIds: vi.fn(),
     reserveIndividuals: vi.fn(),
     findDigestSlot: vi.fn(),
@@ -48,10 +50,23 @@ function fixture() {
     runTenant: async (_organizationId, run) => run(store),
     runAccount: vi.fn(),
   };
-  return { useCase: new StageActivityEmail(work, () => 42), ...store };
+  return {
+    useCase: new StageActivityEmail(work, { read: () => Promise.resolve(status) }, () => 42),
+    ...store,
+  };
 }
 
 describe('StageActivityEmail', () => {
+  it('stages nothing for an organization deleted for good', async () => {
+    const { useCase, insertCandidates, enqueuePlan } = fixture('deleted');
+
+    await expect(
+      useCase.execute({ source, audiences: [{ kind: 'mention', recipientIds: ['ines'] }] }),
+    ).resolves.toBe(0);
+    expect(insertCandidates).not.toHaveBeenCalled();
+    expect(enqueuePlan).not.toHaveBeenCalled();
+  });
+
   it('stages the first audience once per account and plans only the newly inserted recipient', async () => {
     const { useCase, lockIntakePreferences, insertCandidates, enqueuePlan } = fixture();
     const result = await useCase.execute({

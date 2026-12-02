@@ -12,7 +12,8 @@ import {
   ProblemFilter,
 } from '@cadenway/nest-common';
 import type { Ed25519PrivateJwk, Ed25519PublicJwk } from '@cadenway/nest-common';
-import type { INestApplication } from '@nestjs/common';
+import { TenantTransactionRunner } from '@cadenway/nest-common/database';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -50,6 +51,14 @@ const snapshot = {
   createdAt: 0,
   scheduleVersion: 1,
 };
+
+/** Stands in for the global database module, which the platform module's erasure depends on. */
+@Global()
+@Module({
+  providers: [{ provide: TenantTransactionRunner, useValue: {} }],
+  exports: [TenantTransactionRunner],
+})
+class DatabaseStubModule {}
 
 describe('RemindersController', () => {
   let app: INestApplication;
@@ -93,7 +102,7 @@ describe('RemindersController', () => {
       trustedIssuers: { 'api-gateway': [publicKey] },
     });
     const module = await Test.createTestingModule({
-      imports: [PlatformModule],
+      imports: [DatabaseStubModule, PlatformModule],
       controllers: [RemindersController],
       providers: [
         { provide: ListReminderCandidates, useValue: { execute: list } },

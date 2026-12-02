@@ -7,6 +7,7 @@ import type { EventConsumers } from '@cadenway/nest-messaging';
 import { Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 
+import type { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 import type { RecordSalesRequest } from '../../../../application/use-cases/commands/sales/record-sales-request/record-sales-request.use-case.js';
 
 /**
@@ -28,7 +29,8 @@ const HANDLER: string = 'email-sales-request';
  * skipped. `deliverPolicy: 'all'`: a new consumer still sends the requests the stream retains (one
  * hour), which the per-event idempotency keeps to one e-mail each.
  *
- * It logs the outcome with ids only: never an address nor the message.
+ * A request of an organization deleted for good is dropped. It logs the outcome with ids only:
+ * never an address nor the message.
  */
 export class SalesRequestSubmittedHandler implements OnApplicationBootstrap {
   // #region Properties
@@ -41,6 +43,7 @@ export class SalesRequestSubmittedHandler implements OnApplicationBootstrap {
   public constructor(
     private readonly consumers: Pick<EventConsumers, 'subscribe'>,
     private readonly record: Pick<RecordSalesRequest, 'execute'>,
+    private readonly organizations: Pick<ReadOrganizationActivity, 'execute'>,
   ) {}
   // #endregion
 
@@ -64,6 +67,15 @@ export class SalesRequestSubmittedHandler implements OnApplicationBootstrap {
    * deliveries, then copy it as a dead letter without its body.
    */
   public async handle(payload: SalesRequestSubmittedV1): Promise<void> {
+    if (
+      (await this.organizations.execute({ organizationId: payload.organizationId })) === 'deleted'
+    ) {
+      this.logger.log(
+        { eventId: payload.id, organizationId: payload.organizationId },
+        'sales request of a deleted organization dropped',
+      );
+      return;
+    }
     const result = await this.record.execute({
       request: {
         eventId: payload.id,

@@ -23,12 +23,22 @@ export interface ActivityEmailStore {
   /** Lock account preferences and the scheduling state in the current transaction. */
   lockPreferences(userId: string): Promise<ActivityEmailPreferences>;
 
-  /** Return at most one page plus one lookahead, in creation order, for the selected kinds. */
+  /** The accounts with unassigned candidates of the organization, at most limit. */
+  listUnassignedRecipients(organizationId: string, limit: number): Promise<readonly string[]>;
+
+  /** The organizations of the account's unassigned candidates, at most 1,000. */
+  listPendingCandidateOrganizations(userId: string): Promise<readonly string[]>;
+
+  /**
+   * Return at most one page plus one lookahead, in creation order, for the selected kinds, leaving
+   * out the candidates of the excluded organizations.
+   */
   listPendingCandidateIds(
     userId: string,
     kinds: readonly ActivityEmailCandidate['kind'][],
     createdByMs: number | null,
     limit: number,
+    excludedOrganizationIds: readonly string[],
   ): Promise<readonly string[]>;
 
   /** Reserve an immediate occurrence for each candidate, reopening only superseded generations. */

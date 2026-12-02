@@ -8,7 +8,13 @@ Notification Preferences owns the recipient's delivery settings.
 
 ## Public entry points
 
-None.
+| Entry point                                           | Consumers             |
+| ----------------------------------------------------- | --------------------- |
+| `quota-alerts.module`                                 | organization-deletion |
+| `public/erasure/erase-quota-alerts-organization-data` | organization-deletion |
+
+`QuotaAlertsModule` exports `EraseQuotaAlertsOrganizationData`, which deletes one batch of the
+crossing receipts of an organization deleted for good.
 
 ## Owned tables
 
@@ -37,6 +43,10 @@ starts with new events on first enablement and keeps its position across restart
 crossing and stages one discovery job in the receipt transaction. A v2 metric this release cannot
 describe is logged and acknowledged without an alert. The messaging kit retries receipt failures
 with backoff and moves exhausted events to `EVENTS_DLQ`.
+
+Once `organization.deleted.v1` of an organization is applied (organization lifecycle), every later
+fact of it is dropped before any write: the handler reads the status first in its tenant
+transaction, under the lock that orders it with the tombstone.
 
 ## Invariants
 

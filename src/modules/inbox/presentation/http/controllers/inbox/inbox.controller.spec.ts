@@ -10,7 +10,8 @@ import {
   ProblemFilter,
 } from '@cadenway/nest-common';
 import type { Ed25519PrivateJwk, Ed25519PublicJwk } from '@cadenway/nest-common';
-import type { INestApplication } from '@nestjs/common';
+import { TenantTransactionRunner } from '@cadenway/nest-common/database';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -40,6 +41,14 @@ const record = {
   archivedAt: null,
   version: 1,
 } as const;
+
+/** Stands in for the global database module, which the platform module's erasure depends on. */
+@Global()
+@Module({
+  providers: [{ provide: TenantTransactionRunner, useValue: {} }],
+  exports: [TenantTransactionRunner],
+})
+class DatabaseStubModule {}
 
 describe('InboxController', () => {
   let app: INestApplication;
@@ -83,7 +92,7 @@ describe('InboxController', () => {
       trustedIssuers: { 'api-gateway': [publicKey], 'other-service': [publicKey] },
     });
     const module = await Test.createTestingModule({
-      imports: [PlatformModule],
+      imports: [DatabaseStubModule, PlatformModule],
       controllers: [InboxController],
       providers: [
         { provide: ListInboxCandidates, useValue: { execute: list } },

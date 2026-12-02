@@ -30,6 +30,8 @@ import { EmailModule } from './modules/email/email.module.js';
 import { SiteFormsModule } from './modules/site-forms/site-forms.module.js';
 import { InboxModule } from './modules/inbox/inbox.module.js';
 import { NotificationPreferencesModule } from './modules/notification-preferences/notification-preferences.module.js';
+import { OrganizationDeletionModule } from './modules/organization-deletion/organization-deletion.module.js';
+import { OrganizationLifecycleModule } from './modules/organization-lifecycle/organization-lifecycle.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
 import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { QuotaAlertsModule } from './modules/quota-alerts/quota-alerts.module.js';
@@ -87,6 +89,9 @@ import { SalesRequestsModule } from './modules/sales-requests/sales-requests.mod
  * - `PlatformModule`: the owner of the kit tables in the migrations of the service.
  * - `EmailModule`: the e-mails that carry a single-use code, the invitation e-mail and the
  *   security e-mails of the account events (`src/modules/email/MODULE.md`).
+ *
+ * - `OrganizationLifecycleModule` and `OrganizationDeletionModule`: the deletion of organizations,
+ *   behind `NOTIFICATION_ORGANIZATION_DELETION_ENABLED` (their `MODULE.md`).
  *
  * Business modules under `src/modules/` are registered here as they are created.
  */
@@ -147,6 +152,8 @@ import { SalesRequestsModule } from './modules/sales-requests/sales-requests.mod
     RemindersModule,
     QuotaAlertsModule,
     SalesRequestsModule,
+    OrganizationLifecycleModule,
+    OrganizationDeletionModule,
   ],
 })
 export class AppModule {

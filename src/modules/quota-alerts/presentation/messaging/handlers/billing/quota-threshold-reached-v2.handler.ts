@@ -6,6 +6,7 @@ import type { EventConsumers } from '@cadenway/nest-messaging';
 import { Logger, type OnApplicationBootstrap } from '@nestjs/common';
 
 import { isQuotaAlertMetric } from '../../../../application/models/alerts/quota-alert-metric.model.js';
+import type { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 import type { RequestQuotaAlert } from '../../../../application/use-cases/commands/alerts/request-quota-alert/request-quota-alert.use-case.js';
 
 /** Longest metric value written to a log line: the contract leaves the value unbounded. */
@@ -30,6 +31,7 @@ export class QuotaThresholdReachedV2Handler implements OnApplicationBootstrap {
   public constructor(
     private readonly consumers: Pick<EventConsumers, 'subscribe'>,
     private readonly request: Pick<RequestQuotaAlert, 'execute'>,
+    private readonly organizations: Pick<ReadOrganizationActivity, 'execute'>,
   ) {}
   // #endregion
 
@@ -44,6 +46,11 @@ export class QuotaThresholdReachedV2Handler implements OnApplicationBootstrap {
       handle: async (event, { signal }) => {
         signal.throwIfAborted();
         if (event.actor.type !== 'system' || event.actor.id !== 'billing-service') return;
+        // A crossing of an organization deleted for good is dropped.
+        if (
+          (await this.organizations.execute({ organizationId: event.organizationId })) === 'deleted'
+        )
+          return;
         const { metric } = event;
         if (!isQuotaAlertMetric(metric)) {
           this.logger.warn(

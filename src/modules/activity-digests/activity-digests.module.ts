@@ -22,11 +22,19 @@ import {
   ReadActivityPreferences,
   type ReadActivityPreferencesOutput,
 } from '../notification-preferences/public/preferences/read-activity-preferences.js';
+import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
+import { ListInactiveOrganizations } from '../organization-lifecycle/public/deletion/list-inactive-organizations.js';
+import { ReadOrganizationStatus } from '../organization-lifecycle/public/deletion/read-organization-status.js';
 import type { ActivityEmailPreferences } from './application/models/digest/activity-email-preferences.model.js';
+import type { InactiveOrganizations } from './application/ports/outbound/organization/lifecycle/inactive-organizations.port.js';
+import { ReadOrganizationActivity } from './application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
+import { EraseActivityDigestsOrganizationData } from './application/use-cases/commands/erasure/erase-activity-digests-organization-data/erase-activity-digests-organization-data.use-case.js';
+import { DrizzleActivityDigestsOrganizationErasure } from './infrastructure/persistence/drizzle/repositories/erasure/drizzle-activity-digests-organization-erasure.repository.js';
 import type { ActivityEmailSender } from './application/ports/outbound/email/digest/activity-email-sender.port.js';
 import type { ActivityRecipientReader } from './application/ports/outbound/identity/digest/activity-recipient-reader.port.js';
 import { AcceptActivityAuthorization } from './application/use-cases/commands/digest/accept-activity-authorization/accept-activity-authorization.use-case.js';
 import { PlanActivityEmail } from './application/use-cases/commands/digest/plan-activity-email/plan-activity-email.use-case.js';
+import { ResumeOrganizationDigests } from './application/use-cases/commands/digest/resume-organization-digests/resume-organization-digests.use-case.js';
 import { RequestActivityAuthorization } from './application/use-cases/commands/digest/request-activity-authorization/request-activity-authorization.use-case.js';
 import { SendActivityEmail } from './application/use-cases/commands/digest/send-activity-email/send-activity-email.use-case.js';
 import { StageActivityEmail } from './application/use-cases/commands/digest/stage-activity-email/stage-activity-email.use-case.js';
@@ -42,6 +50,7 @@ import { ActivityAuthorizationHandler } from './presentation/messaging/handlers/
 
 const RECIPIENT_READER = Symbol('ACTIVITY_RECIPIENT_READER');
 const EMAIL_SENDER = Symbol('ACTIVITY_EMAIL_SENDER');
+const INACTIVE_ORGANIZATIONS = Symbol('ACTIVITY_INACTIVE_ORGANIZATIONS');
 
 /** Translates the preferences owner's account snapshot into email intake and scheduling choices. */
 function emailPreferences({
@@ -65,8 +74,23 @@ function emailPreferences({
 
 /** Composition boundary for scheduled activity email. */
 @Module({
-  imports: [EmailModule, NotificationPreferencesModule],
+  imports: [EmailModule, NotificationPreferencesModule, OrganizationLifecycleModule],
   providers: [
+    {
+      provide: INACTIVE_ORGANIZATIONS,
+      inject: [ListInactiveOrganizations],
+      useFactory: (inactive: ListInactiveOrganizations): InactiveOrganizations => ({
+        listInactive: (organizationIds) => inactive.execute({ organizationIds }),
+      }),
+    },
+    {
+      provide: EraseActivityDigestsOrganizationData,
+      inject: [TenantTransactionRunner],
+      useFactory: (tenant: TenantTransactionRunner): EraseActivityDigestsOrganizationData =>
+        new EraseActivityDigestsOrganizationData(
+          new DrizzleActivityDigestsOrganizationErasure(tenant),
+        ),
+    },
     ActivityAuthorizationOutbox,
     {
       provide: RECIPIENT_READER,
@@ -135,6 +159,12 @@ function emailPreferences({
         }),
     },
     {
+      provide: ResumeOrganizationDigests,
+      inject: [DrizzleActivityDigestUnitOfWork],
+      useFactory: (work: DrizzleActivityDigestUnitOfWork): ResumeOrganizationDigests =>
+        new ResumeOrganizationDigests(work.email, Date.now),
+    },
+    {
       provide: DrizzleActivityDigestQueries,
       inject: [SystemTransactionRunner],
       useFactory: (system: SystemTransactionRunner): DrizzleActivityDigestQueries =>
@@ -148,9 +178,14 @@ function emailPreferences({
     },
     {
       provide: StageActivityEmail,
-      inject: [DrizzleActivityDigestUnitOfWork],
-      useFactory: (work: DrizzleActivityDigestUnitOfWork): StageActivityEmail =>
-        new StageActivityEmail(work.email),
+      inject: [DrizzleActivityDigestUnitOfWork, ReadOrganizationStatus],
+      useFactory: (
+        work: DrizzleActivityDigestUnitOfWork,
+        status: ReadOrganizationStatus,
+      ): StageActivityEmail =>
+        new StageActivityEmail(work.email, {
+          read: (organizationId) => status.execute({ organizationId }),
+        }),
     },
     {
       provide: ActivityEmailSourceHandler,
@@ -180,11 +215,12 @@ function emailPreferences({
     },
     {
       provide: PlanActivityEmail,
-      inject: [RECIPIENT_READER, DrizzleActivityDigestUnitOfWork],
+      inject: [RECIPIENT_READER, DrizzleActivityDigestUnitOfWork, INACTIVE_ORGANIZATIONS],
       useFactory: (
         recipients: ActivityRecipientReader,
         work: DrizzleActivityDigestUnitOfWork,
-      ): PlanActivityEmail => new PlanActivityEmail(recipients, work.email),
+        inactive: InactiveOrganizations,
+      ): PlanActivityEmail => new PlanActivityEmail(recipients, work.email, inactive, Date.now),
     },
     {
       provide: RequestActivityAuthorization,
@@ -200,26 +236,37 @@ function emailPreferences({
     },
     {
       provide: ActivityAuthorizationHandler,
-      inject: [EventConsumers, AcceptActivityAuthorization, CONFIG],
+      inject: [EventConsumers, AcceptActivityAuthorization, CONFIG, ReadOrganizationStatus],
       useFactory: (
         consumers: EventConsumers,
         authorization: AcceptActivityAuthorization,
         config: AppConfig,
+        status: ReadOrganizationStatus,
       ): ActivityAuthorizationHandler =>
         new ActivityAuthorizationHandler(
           consumers,
           authorization,
           config.IDENTITY_SERVICE_URL !== undefined,
+          new ReadOrganizationActivity({
+            read: (organizationId) => status.execute({ organizationId }),
+          }),
         ),
     },
     {
       provide: SendActivityEmail,
-      inject: [RECIPIENT_READER, DrizzleActivityDigestUnitOfWork, EMAIL_SENDER],
+      inject: [
+        RECIPIENT_READER,
+        DrizzleActivityDigestUnitOfWork,
+        EMAIL_SENDER,
+        INACTIVE_ORGANIZATIONS,
+      ],
       useFactory: (
         recipients: ActivityRecipientReader,
         work: DrizzleActivityDigestUnitOfWork,
         sender: ActivityEmailSender,
-      ): SendActivityEmail => new SendActivityEmail(recipients, work.delivery, sender, Date.now),
+        inactive: InactiveOrganizations,
+      ): SendActivityEmail =>
+        new SendActivityEmail(recipients, work.delivery, sender, Date.now, inactive),
     },
     {
       provide: ActivityEmailJobsHandler,
@@ -251,5 +298,6 @@ function emailPreferences({
         ),
     },
   ],
+  exports: [EraseActivityDigestsOrganizationData, ResumeOrganizationDigests],
 })
 export class ActivityDigestsModule {}
