@@ -656,9 +656,10 @@ describe('activity and quota email delivery', () => {
     expect(logs.join('\n')).not.toContain(PRIVATE_TASK_NAME);
   }, 100_000);
 
-  it('delivers to Inbox while email is off and mails only a new fact after reactivation', async () => {
+  it('delivers to Inbox while email is off and mails only a new fact after reactivation, in French for a French account', async () => {
     const source = assignment();
     knownRecipients.set(source.assigneeId, 'inbox-only@example.test');
+    recipientLanguages.set(source.assigneeId, 'fr-FR');
     const prior = mailList.parse(await mailpit('/api/v1/messages')).messages;
     await setPreferences(source, false);
     publish(ASSIGNED, source);
@@ -721,6 +722,12 @@ describe('activity and quota email delivery', () => {
     const messages = mailList.parse(await mailpit('/api/v1/messages')).messages;
     expect(messages).toHaveLength(prior.length + 1);
     expect(messages.map((message) => message.MessageID)).toContain(messageId);
+    const french = messages.find((message) => message.MessageID === messageId);
+    if (french === undefined)
+      throw new Error('Mailpit did not receive the French activity notice.');
+    const frenchEmail = mailDetail.parse(await mailpit(`/api/v1/message/${french.ID}`));
+    expect(frenchEmail.Subject).toBe('Votre activité Cadenway');
+    expect(frenchEmail.Text).toContain('1 nouvelle activité');
     expect(await attempts(source)).toMatchObject({
       inboxCount: 1,
       activity: [],

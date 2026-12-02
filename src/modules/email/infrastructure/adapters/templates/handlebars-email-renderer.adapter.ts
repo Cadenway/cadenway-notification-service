@@ -223,8 +223,8 @@ function quotaPeriod(
  * The French copy is the one of the Emails artboard of the mockup, adapted to a 6-digit code for
  * the code e-mails; the e-mails the artboard lacks (the address-change code, the notice to the
  * previous address, the cancelled deletion, the changes of the two-step verification but its
- * activation) are new copy in its style. Activity notices have French and English copy, with
- * French as the default for other account languages.
+ * activation) are new copy in its style. Activity notices have English copy, with the French
+ * translation for an account whose language is French only.
  */
 export class HandlebarsEmailRenderer
   implements
@@ -376,9 +376,12 @@ export class HandlebarsEmailRenderer
     });
   }
 
-  /** Uses only a localized count and links to authenticated app pages. */
+  /**
+   * Uses only a localized count and links to authenticated app pages. The copy is English, with the
+   * French translation for an account whose language is French only.
+   */
   public renderActivityNotice(language: string, count: number): RenderedEmail {
-    const locale = language.toLowerCase().split('-', 1)[0] === 'en' ? 'en' : 'fr';
+    const locale = language.toLowerCase().split('-', 1)[0] === 'fr' ? 'fr' : 'en';
     const displayCount = new Intl.NumberFormat(locale).format(count);
     const wording =
       locale === 'en'

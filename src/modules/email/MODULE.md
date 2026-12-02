@@ -223,8 +223,8 @@ send the invitation again.
 ## Decisions
 
 - **Activity notice.** The generic subject accompanies an authorized count and authenticated app
-  links. French follows the style of the Emails artboard. English follows the current account's
-  language tag, with French for other languages. The message is built in memory and sent using an
+  links. The copy is English, with the French translation, in the style of the Emails artboard,
+  only for an account whose language tag is French. The message is built in memory and sent using an
   occurrence-derived Message-ID before the authorization expires. The notification preferences
   footer opens the account settings page. There is no direct unsubscribe endpoint for activity
   notices, so they advertise no automated unsubscribe action.

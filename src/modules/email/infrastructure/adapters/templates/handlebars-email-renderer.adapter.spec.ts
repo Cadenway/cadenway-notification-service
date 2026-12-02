@@ -80,16 +80,11 @@ describe('HandlebarsEmailRenderer', () => {
   it.each([
     ['en-GB', 2, 'en', 'Your Cadenway activity', '2 new activities', 'Manage notifications'],
     ['fr-CA', 1, 'fr', 'Votre activité Cadenway', '1 nouvelle activité', 'Gérer mes notifications'],
-    [
-      'de-DE',
-      2,
-      'fr',
-      'Votre activité Cadenway',
-      '2 nouvelles activités',
-      'Gérer mes notifications',
-    ],
+    ['fr', 2, 'fr', 'Votre activité Cadenway', '2 nouvelles activités', 'Gérer mes notifications'],
+    ['de-DE', 1, 'en', 'Your Cadenway activity', '1 new activity', 'Manage notifications'],
+    ['es', 1_200, 'en', 'Your Cadenway activity', '1,200 new activities', 'Manage notifications'],
   ])(
-    'renders a generic activity notice for %s',
+    'renders the activity notice for %s in English, or in French for a French account',
     (language, count, locale, subject, summary, footer) => {
       const notice = renderer.renderActivityNotice(language, count);
       expect(notice.subject).toBe(subject);
