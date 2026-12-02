@@ -1,8 +1,8 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
     <mj-preview
-      >Un code pour finir votre inscription sur Cadenway, valable
+      >A code to finish signing up for Cadenway, valid for
       {{ validityMinutes }} minutes.</mj-preview
     >
   </mj-head>
@@ -17,12 +17,11 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Bienvenue sur Cadenway
+            Welcome to Cadenway
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            Bonjour{{#if recipientName}} {{ recipientName }}{{/if}}, votre compte a été créé.
-            Confirmez votre adresse avec ce code pour commencer à organiser vos tâches et vos
-            espaces.
+            Hello{{#if recipientName}} {{ recipientName }}{{/if}}, your account has been created.
+            Confirm your address with this code to start organizing your tasks and spaces.
           </mj-text>
           <mj-text
             css-class="code"
@@ -45,10 +44,10 @@
             line-height="16px"
             padding="0 16px 20px 16px"
           >
-            Valable {{ validityMinutes }} minutes, une seule fois
+            Valid for {{ validityMinutes }} minutes, single use
           </mj-text>
           <mj-text color="#5f616a" font-size="12px" line-height="20px" padding="20px 0 0 0">
-            Vous n’avez pas créé de compte ? Ignorez cet e-mail : rien ne sera activé.
+            Didn’t create an account? Ignore this e-mail: nothing will be activated.
           </mj-text>
         </mj-column>
       </mj-section>

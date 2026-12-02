@@ -153,6 +153,7 @@ export class SendInvitationEmail {
         memberCount: content.memberCount,
         role: delivery.role,
         expiresAt: delivery.validity.expiresAt,
+        language: delivery.language,
       });
       if (input.signal?.aborted === true) {
         throw new AttemptAbandonedError();

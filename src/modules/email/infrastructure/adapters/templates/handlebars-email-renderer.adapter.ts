@@ -13,6 +13,7 @@ import type { SalesRequestEmailMessage } from '../../../application/models/sales
 import type { SalesRequestRenderer } from '../../../application/ports/outbound/templates/sales-request/sales-request-renderer.port.js';
 import type { CodeEmailTemplate } from '../../../domain/value-objects/code-email/code-email-template.value-object.js';
 import type { SecurityEmailTemplate } from '../../../domain/value-objects/security-email/security-email-template.value-object.js';
+import { emailLocaleOf, type EmailLocale } from './email-locale.js';
 import { invitationEmailContext } from './invitation-email-wording.js';
 import { securityEmailContext } from './security-email-wording.js';
 
@@ -104,30 +105,42 @@ interface CompiledEmail {
 }
 
 /**
+ * Type TranslatedTemplate
+ *
+ * @description
+ * A template written as files in each language: an English source (`html.mjml`, `text.hbs`,
+ * `subject.hbs`) and its French translation (`html.fr.mjml`, `text.fr.hbs`, `subject.fr.hbs`),
+ * compiled as `<name>` and `<name>.fr`.
+ *
+ * @type {CodeEmailTemplate | 'invitation' | SecurityEmailTemplate}
+ */
+type TranslatedTemplate = CodeEmailTemplate | 'invitation' | SecurityEmailTemplate;
+
+/**
  * Type TemplateName
  *
  * @description
- * The name of a template folder for a code, invitation, security or activity e-mail.
+ * The name of a compiled template: a template folder, or the French translation of a translated
+ * one. The activity notice and the quota alert take their wording from the renderer instead.
  *
- * @type {CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice'}
+ * @type {TranslatedTemplate | `${TranslatedTemplate}.fr` | 'activity-notice' | 'quota-alert' | 'sales-request'}
  */
 type TemplateName =
-  | CodeEmailTemplate
-  | 'invitation'
-  | SecurityEmailTemplate
+  | TranslatedTemplate
+  | `${TranslatedTemplate}.fr`
   | 'activity-notice'
   | 'quota-alert'
   | 'sales-request';
 
 /**
- * Constant TEMPLATES
+ * Constant TRANSLATED_TEMPLATES
  *
  * @description
- * The templates the service needs; the start-up fails when the generated module lacks one.
+ * The templates written in English with a French translation.
  *
- * @type {readonly TemplateName[]}
+ * @type {readonly TranslatedTemplate[]}
  */
-const TEMPLATES: readonly TemplateName[] = [
+const TRANSLATED_TEMPLATES: readonly TranslatedTemplate[] = [
   'email-verification',
   'sign-in',
   'email-change',
@@ -144,6 +157,20 @@ const TEMPLATES: readonly TemplateName[] = [
   'backup-codes-regenerated',
   'security-key-added',
   'security-key-removed',
+];
+
+/**
+ * Constant TEMPLATES
+ *
+ * @description
+ * The templates the service needs, translations included; the start-up fails when the generated
+ * module lacks one.
+ *
+ * @type {readonly TemplateName[]}
+ */
+const TEMPLATES: readonly TemplateName[] = [
+  ...TRANSLATED_TEMPLATES,
+  ...TRANSLATED_TEMPLATES.map((name: TranslatedTemplate): TemplateName => `${name}.fr`),
   'activity-notice',
   'quota-alert',
   'sales-request',
@@ -193,7 +220,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
  * `décembre 2026` and `1er janvier 2027` in French.
  */
 function quotaPeriod(
-  locale: 'en' | 'fr',
+  locale: EmailLocale,
   start: Date,
 ): { readonly month: string; readonly reset: string } {
   const month = new Intl.DateTimeFormat(locale, {
@@ -226,11 +253,12 @@ function quotaPeriod(
  * the e-mail. The HTML part escapes the values it receives, such as the name of the recipient; the
  * subject and the text part are plain text.
  *
- * The French copy is the one of the Emails artboard of the mockup, adapted to a 6-digit code for
- * the code e-mails; the e-mails the artboard lacks (the address-change code, the notice to the
- * previous address, the cancelled deletion, the changes of the two-step verification but its
- * activation) are new copy in its style. Activity notices have English copy, with the French
- * translation for an account whose language is French only.
+ * Every e-mail to a person is written in English, with a French translation used only when the
+ * language tag of the message is French (`fr`, `fr-*`, `emailLocaleOf`). The French copy is the
+ * one of the Emails artboard of the mockup, adapted to a 6-digit code for the code e-mails; the
+ * e-mails the artboard lacks (the address-change code, the notice to the previous address, the
+ * cancelled deletion, the changes of the two-step verification but its activation) are new copy in
+ * its style; the English copy is the source of both. The sales e-mail is English only.
  */
 export class HandlebarsEmailRenderer
   implements
@@ -331,15 +359,16 @@ export class HandlebarsEmailRenderer
    * Method renderCodeEmail
    *
    * @description
-   * Renders a code e-mail. The code appears once in each part, grouped as `482 913`; the sign-in
-   * subject shows it too, as the mockup does.
+   * Renders a code e-mail in the language of the message: French for a French tag, English
+   * otherwise. The code appears once in each part, grouped as `482 913`; the sign-in subject shows
+   * it too, as the mockup does.
    *
    * @param {CodeEmailMessage} message - What the e-mail says.
    * @returns {RenderedEmail} The subject and the two parts.
    * @throws {Error} When the template is not loaded or a value is missing.
    */
   public renderCodeEmail(message: CodeEmailMessage): RenderedEmail {
-    return this.render(message.template, {
+    return this.renderTranslated(message.template, emailLocaleOf(message.language), {
       recipientName: message.recipientName,
       code: message.code.display(),
       validityMinutes: message.validityMinutes,
@@ -351,8 +380,9 @@ export class HandlebarsEmailRenderer
    * Method renderInvitationEmail
    *
    * @description
-   * Renders the "Invitation" e-mail of the mockup: the inviter and the organization in the
-   * subject, the proposed role and the expiry date in the preheader, the button to
+   * Renders the "Invitation" e-mail of the mockup in the language of the message (French for a
+   * French tag, English otherwise): the inviter and the organization in the subject, the proposed
+   * role and the expiry date in the preheader, the button to
    * `<web application>/invite/<invitationId>`. The names are escaped in the HTML part.
    *
    * @param {InvitationEmailMessage} message - What the e-mail says.
@@ -360,25 +390,30 @@ export class HandlebarsEmailRenderer
    * @throws {Error} When the template is not loaded or a value is missing.
    */
   public renderInvitationEmail(message: InvitationEmailMessage): RenderedEmail {
-    return this.render('invitation', { ...invitationEmailContext(message, this.webAppUrl) });
+    const locale: EmailLocale = emailLocaleOf(message.language);
+    return this.renderTranslated('invitation', locale, {
+      ...invitationEmailContext(message, locale, this.webAppUrl),
+    });
   }
 
   /**
    * Method renderSecurityEmail
    *
    * @description
-   * Renders a security e-mail of the "Compte et sécurité" group: the template of its details, the
-   * rows "Appareil", "Adresse IP" and "Date" in the time zone of the account (Paris when unknown),
-   * the reset link with its token in the fragment, the name of a security key. The values are
-   * escaped in the HTML part.
+   * Renders a security e-mail of the "Compte et sécurité" group in the language of the message
+   * (French for a French tag, English otherwise): the template of its details, the rows "Device",
+   * "IP address" and "Date" in the time zone of the account (Paris when unknown), the reset link
+   * with its token in the fragment, the name of a security key. The values are escaped in the HTML
+   * part.
    *
    * @param {SecurityEmailMessage} message - What the e-mail says.
    * @returns {RenderedEmail} The subject and the two parts.
    * @throws {Error} When the template is not loaded or a value is missing.
    */
   public renderSecurityEmail(message: SecurityEmailMessage): RenderedEmail {
-    return this.render(message.details.template, {
-      ...securityEmailContext(message, this.webAppUrl),
+    const locale: EmailLocale = emailLocaleOf(message.language);
+    return this.renderTranslated(message.details.template, locale, {
+      ...securityEmailContext(message, locale, this.webAppUrl),
     });
   }
 
@@ -387,7 +422,7 @@ export class HandlebarsEmailRenderer
    * French translation for an account whose language is French only.
    */
   public renderActivityNotice(language: string, count: number): RenderedEmail {
-    const locale = language.toLowerCase().split('-', 1)[0] === 'fr' ? 'fr' : 'en';
+    const locale: EmailLocale = emailLocaleOf(language);
     const displayCount = new Intl.NumberFormat(locale).format(count);
     const wording =
       locale === 'en'
@@ -426,7 +461,7 @@ export class HandlebarsEmailRenderer
     periodStart,
     language,
   }: QuotaAlertEmailMessage): RenderedEmail {
-    const locale = language.toLowerCase().split('-', 1)[0] === 'fr' ? 'fr' : 'en';
+    const locale: EmailLocale = emailLocaleOf(language);
     if (metric === 'api-calls' || metric === 'automation-runs') {
       return this.renderMonthlyQuotaAlert(
         metric,
@@ -510,7 +545,7 @@ export class HandlebarsEmailRenderer
     used: number,
     limit: number,
     periodStart: string | null,
-    locale: 'en' | 'fr',
+    locale: EmailLocale,
   ): RenderedEmail {
     const number = new Intl.NumberFormat(locale);
     const start = periodStart === null ? null : new Date(periodStart);
@@ -558,7 +593,7 @@ export class HandlebarsEmailRenderer
    * links to Organization › Quotas and to the notification settings, in the given language.
    */
   private renderQuota(
-    locale: 'en' | 'fr',
+    locale: EmailLocale,
     wording: { readonly title: string; readonly preheader: string; readonly summary: string },
   ): RenderedEmail {
     return this.render('quota-alert', {
@@ -569,6 +604,26 @@ export class HandlebarsEmailRenderer
       preferencesUrl: `${this.webAppUrl}/account/notifications`,
       preferencesLabel: locale === 'fr' ? 'Gérer mes notifications' : 'Manage notifications',
     });
+  }
+
+  /**
+   * Method renderTranslated
+   *
+   * @description
+   * Renders a translated template in a language: its English source, or its French translation.
+   *
+   * @param {TranslatedTemplate} name - The template.
+   * @param {EmailLocale} locale - The language of the e-mail.
+   * @param {Readonly<Record<string, unknown>>} context - Its values, worded in that language.
+   * @returns {RenderedEmail} The subject and the two parts.
+   * @throws {Error} When the template is not loaded or a value is missing.
+   */
+  private renderTranslated(
+    name: TranslatedTemplate,
+    locale: EmailLocale,
+    context: Readonly<Record<string, unknown>>,
+  ): RenderedEmail {
+    return this.render(locale === 'fr' ? `${name}.fr` : name, context);
   }
 
   /**

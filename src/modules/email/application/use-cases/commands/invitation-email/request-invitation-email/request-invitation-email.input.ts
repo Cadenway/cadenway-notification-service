@@ -135,8 +135,8 @@ export interface RequestInvitationEmailInput {
    * Property language
    *
    * @description
-   * BCP 47 tag of the event, the default language of the organization; recorded, not used to
-   * render: the e-mail is French.
+   * BCP 47 tag of the event, the default language of the organization: the e-mail is French for
+   * `fr` and `fr-*`, English otherwise.
    *
    * @type {string}
    * @readonly

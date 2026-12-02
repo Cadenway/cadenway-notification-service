@@ -59,6 +59,7 @@ const codes = {
   signIn: '739104',
   expired: '615320',
   emailChange: '208457',
+  english: '904216',
   rolledBack: '530218',
   swept: '530219',
 } as const;
@@ -548,6 +549,24 @@ describe('code e-mails', () => {
     expect(await deliveriesOf(change.id)).toMatchObject([
       { status: 'sent', skip_reason: null, sent: true, pending: false },
     ]);
+  });
+
+  it('writes the code e-mail in English for an account whose language is not French', async () => {
+    const signIn = codeIssued('sign-in', codes.english, { language: 'en-GB' });
+
+    publishAsIdentity(signIn, signIn.id);
+
+    const [latest] = await waitForMessages(4);
+    expect(latest?.Subject).toBe('904 216 is your Cadenway sign-in code');
+    const message = await mailpit<MailpitMessage>(`/api/v1/message/${latest?.ID ?? ''}`);
+    expect(message.Text).toContain('Enter this code on the sign-in page to access Cadenway.');
+    expect(message.Text).toContain('Valid for 10 minutes, single use');
+    expect(message.Text).toContain(
+      'Open the sign-in page: http://app.cadenway.localhost/login/code',
+    );
+    expect(message.HTML).toContain('lang="en"');
+    expect(message.HTML).toContain('Security · always sent');
+    await waitUntilSettled(signIn.id);
   });
 
   it('leaves no delivery, content or job behind when the transaction that enqueued them rolls back', async () => {

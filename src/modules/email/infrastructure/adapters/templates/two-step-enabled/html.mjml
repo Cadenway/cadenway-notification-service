@@ -1,9 +1,7 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
-    <mj-preview
-      >Gardez vos codes de secours en lieu sûr : ils remplacent votre téléphone.</mj-preview
-    >
+    <mj-preview>Keep your backup codes somewhere safe: they replace your phone.</mj-preview>
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
     <mj-wrapper padding="32px 20px">
@@ -16,11 +14,11 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Vérification en deux étapes activée
+            Two-step verification turned on
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            À chaque connexion, Cadenway vous demandera un code de votre application
-            d’authentification, en plus de votre mot de passe.
+            Each time you sign in, Cadenway will ask for a code from your authenticator app, in
+            addition to your password.
           </mj-text>
           <mj-table
             border="1px solid #e4e4e7"
@@ -32,15 +30,15 @@
           >
             <tr style="border-bottom: 1px solid #e4e4e7">
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Méthode
+                Method
               </td>
               <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
-                Application d’authentification
+                Authenticator app
               </td>
             </tr>
             <tr style="border-bottom: 1px solid #e4e4e7">
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Codes de secours
+                Backup codes
               </td>
               <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
                 {{ backupCodesLabel }}
@@ -48,7 +46,7 @@
             </tr>
             <tr style="border-bottom: 1px solid #e4e4e7">
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Appareil
+                Device
               </td>
               <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
                 {{ deviceLabel }}
@@ -56,7 +54,7 @@
             </tr>
             <tr style="border-bottom: 1px solid #e4e4e7">
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Adresse IP
+                IP address
               </td>
               <td
                 style="
@@ -71,7 +69,7 @@
             </tr>
             <tr>
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Activée le
+                Turned on
               </td>
               <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
                 {{ dateLabel }}
@@ -79,15 +77,14 @@
             </tr>
           </mj-table>
           <mj-text color="#5f616a" font-size="12px" line-height="20px" padding="0 0 20px 0">
-            Vos codes de secours sont le seul moyen d’accéder au compte si vous perdez votre
-            téléphone. Imprimez-les ou rangez-les dans un gestionnaire de mots de passe : Cadenway
-            ne les affichera plus.
+            Your backup codes are the only way into your account if you lose your phone. Print them
+            or store them in a password manager: Cadenway won’t show them again.
           </mj-text>
           <mj-divider border-width="1px" border-color="#e4e4e7" padding="0 0 20px 0" />
           <mj-text padding="0 0 20px 0">
-            <strong>Ce n’était pas vous ?</strong> Quelqu’un a peut-être accès à votre compte. Si
-            vous êtes encore connecté, vérifiez vos sessions et changez votre mot de passe, puis
-            prévenez l’administrateur de votre organisation.
+            <strong>Wasn’t this you?</strong> Someone may have access to your account. If you are
+            still signed in, check your sessions and change your password, then let the
+            administrator of your organization know.
           </mj-text>
           <mj-button
             href="{{securityUrl}}"
@@ -96,7 +93,7 @@
             color="#18181b"
             border="1px solid #e4e4e7"
           >
-            Gérer la vérification en deux étapes
+            Manage two-step verification
           </mj-button>
         </mj-column>
       </mj-section>

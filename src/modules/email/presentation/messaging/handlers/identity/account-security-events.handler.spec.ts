@@ -153,7 +153,7 @@ const common: Readonly<Record<string, unknown>> = {
   organizationId: null,
   actor: { type: 'user', id: camilleMartin.userId },
   userId: camilleMartin.userId,
-  language: 'en',
+  language: 'fr',
   timeZone: 'Europe/Paris',
 };
 
@@ -393,7 +393,7 @@ describe('AccountSecurityEventsHandler', () => {
     ]);
   });
 
-  it('sends one French security e-mail per event, whatever the language of the account', async () => {
+  it('sends one French security e-mail per event to a French account', async () => {
     await deliver('password-reset-link.issued.v1', events.reset);
     await deliver('user.password-changed.v1', events.changed);
     await deliver('user.email-changed.v1', events.emailChanged);
@@ -440,6 +440,14 @@ describe('AccountSecurityEventsHandler', () => {
         unsubscribe: false,
       },
     ]);
+  });
+
+  it('sends the security e-mail in English to an account whose language is not French', async () => {
+    await deliver('user.password-changed.v1', { ...events.changed, language: 'en-US' });
+    await workQueue();
+
+    expect(sender.sent.map((email) => email.subject)).toEqual(['Your password was changed']);
+    expect(sender.sent[0]?.html).toContain('lang="en"');
   });
 
   it('sends the address-change notice to the previous address, naming the new one', async () => {

@@ -60,7 +60,7 @@ function issuedEvent(overrides: Partial<InvitationIssuedV1> = {}): InvitationIss
     inviter: { userId: '01938f6e-1111-7d5b-b2c9-5e1f3a6d9c24', name: 'Hugo Durand' },
     organization: { name: 'Atelier Nord', memberCount: 18 },
     expiresAt: '2026-11-16T09:15:00.000Z',
-    language: 'en',
+    language: 'fr',
     ...overrides,
   });
 }
@@ -166,7 +166,18 @@ describe('InvitationIssuedHandler', () => {
     expect(subscription?.schemas).toBe(eventSchemas);
   });
 
-  it('sends the "Invitation" e-mail in French, whatever the language of the event', async () => {
+  it('sends the "Invitation" e-mail in English when the language of the organization is not French', async () => {
+    await deliver(issuedEvent({ language: 'de' }));
+    await workQueue();
+
+    expect(sender.sent).toHaveLength(1);
+    expect(sender.sent[0]?.subject).toBe('Hugo Durand invited you to join Atelier Nord');
+    expect(sender.sent[0]?.text).toContain(
+      `Join Atelier Nord: http://app.cadenway.localhost/invite/${invitationId}\n`,
+    );
+  });
+
+  it('sends the "Invitation" e-mail in French when the language of the organization is French', async () => {
     await deliver(issuedEvent());
     await workQueue();
 

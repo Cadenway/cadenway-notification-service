@@ -178,6 +178,7 @@ export class DrizzleCodeEmailDeliveryRepository implements CodeEmailDeliveries {
         readonly status: string;
         readonly issuedAt: Date;
         readonly expiresAt: Date;
+        readonly language: string;
         readonly code: string | null;
         readonly recipientEmail: string | null;
         readonly recipientName: string | null;
@@ -188,6 +189,7 @@ export class DrizzleCodeEmailDeliveryRepository implements CodeEmailDeliveries {
           status: codeEmailDeliveries.status,
           issuedAt: codeEmailDeliveries.issuedAt,
           expiresAt: codeEmailDeliveries.expiresAt,
+          language: codeEmailDeliveries.language,
           code: pendingCodeEmails.code,
           recipientEmail: pendingCodeEmails.recipientEmail,
           recipientName: pendingCodeEmails.recipientName,
@@ -205,6 +207,7 @@ export class DrizzleCodeEmailDeliveryRepository implements CodeEmailDeliveries {
         purpose: oneOf(PURPOSES, row.purpose, 'purpose'),
         status: oneOf(STATUSES, row.status, 'status'),
         validity: CodeValidity.between(row.issuedAt, row.expiresAt),
+        language: row.language,
         content:
           row.code === null || row.recipientEmail === null || row.recipientName === null
             ? null

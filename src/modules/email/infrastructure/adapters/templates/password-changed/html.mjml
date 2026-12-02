@@ -1,7 +1,7 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
-    <mj-preview>Si ce n’était pas vous, sécurisez votre compte maintenant.</mj-preview>
+    <mj-preview>If this wasn’t you, secure your account now.</mj-preview>
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
     <mj-wrapper padding="32px 20px">
@@ -14,18 +14,18 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Mot de passe modifié
+            Password changed
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            Le mot de passe de votre compte vient d’être modifié.{{#if sessionsClosed}} Par
-            sécurité, <strong>{{ sessionsClosed }}</strong
-            >.{{else}} Vos autres sessions restent ouvertes.{{/if}}
+            The password of your account was just changed.{{#if sessionsClosed}} For your security,
+            <strong>{{ sessionsClosed }}</strong
+            >.{{else}} Your other sessions stay open.{{/if}}
           </mj-text>
           <mj-include path="../partials/client-rows.mjml" />
           <mj-divider border-width="1px" border-color="#e4e4e7" padding="0 0 20px 0" />
           <mj-text padding="0 0 20px 0">
-            <strong>Ce n’était pas vous ?</strong> Réinitialisez votre mot de passe tout de suite,
-            puis prévenez l’administrateur de votre organisation.
+            <strong>Wasn’t this you?</strong> Reset your password right away, then let the
+            administrator of your organization know.
           </mj-text>
           <mj-button
             href="{{secureAccountUrl}}"
@@ -34,7 +34,7 @@
             color="#18181b"
             border="1px solid #e4e4e7"
           >
-            Sécuriser mon compte
+            Secure my account
           </mj-button>
         </mj-column>
       </mj-section>

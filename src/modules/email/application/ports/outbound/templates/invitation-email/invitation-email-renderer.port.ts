@@ -14,8 +14,8 @@ export interface InvitationEmailRenderer {
    * Method renderInvitationEmail
    *
    * @description
-   * Renders an invitation e-mail in French, the only language of the mockup, whatever the
-   * language of the event.
+   * Renders an invitation e-mail in English, or in French when the language of the message is
+   * French (`fr`, `fr-*`).
    *
    * @param {InvitationEmailMessage} message - What the e-mail says.
    * @returns {RenderedEmail} The subject and the two parts.

@@ -5,8 +5,11 @@ description: "How cadenway-notification-service builds and sends its emails: MJM
 
 # Email templates
 
-The 13 emails of the mockup (Emails artboard) are owned by this service. Copy is French and comes
-from the mockup; an email the artboard lacks is new copy in its style, listed in the pull request.
+The 13 emails of the mockup (Emails artboard) are owned by this service. English is the default
+language: every email to a person has an English source, and a French translation sent only when the
+language tag of its event or caller is French (`fr`, `fr-*`); any other tag, or none, gets English.
+The French copy is the mockup's, word for word; an email the artboard lacks is new copy in its style,
+listed in the pull request.
 Sixteen exist today, in `src/modules/email` (its `MODULE.md`): "Confirmation de l’adresse"
 (`email-verification`), "Code de connexion" (`sign-in`), the address-change code (`email-change`),
 "Invitation" (`invitation`), and the security emails of the account events: "Réinitialisation du
@@ -20,7 +23,9 @@ and, as new copy, `two-step-disabled`, `authenticator-app-replaced`, `backup-cod
 ## Build
 
 - A template is a folder of `src/modules/email/infrastructure/adapters/templates/`: `html.mjml` (MJML with
-  Handlebars placeholders), `text.hbs` (the text part) and `subject.hbs`. Shared pieces sit in
+  Handlebars placeholders), `text.hbs` (the text part) and `subject.hbs`, in English; the French
+  translation sits next to them as `html.fr.mjml`, `text.fr.hbs` and `subject.fr.hbs`, compiled as
+  `<template>.fr`, and includes the `.fr.mjml` partials. Shared pieces sit in
   `partials/`: a head partial is a whole `<mjml><mj-head>` document included inside the `mj-head`
   of the template (MJML keeps the first `mj-head` only); a body partial is bare MJML.
 - `scripts/build-email-templates.mjs` compiles each `html.mjml` once, with strict validation
@@ -52,10 +57,11 @@ whose `chokidar@4.0.3` is refused by the `trustPolicy` of `pnpm-workspace.yaml`,
   mockup writes it and the offset elsewhere ("(UTC−5)"); a time zone the runtime does not know,
   and an invitee, who may have no account yet, get those of Paris, the time zone of the mockup.
 - The HTML part escapes the values it receives; the text part and the subject do not.
-- A security email shows its frame: "Sécurité · toujours envoyé" in the header and "E-mail de
-  sécurité lié à votre compte : il ne peut pas être désactivé." in the footer
-  (`partials/security-header.mjml`, `partials/security-footer.mjml`). The rows "Appareil",
-  "Adresse IP" and "Date" (`partials/client-rows.mjml`) replace the "Lieu (approximatif)" of the
+- A security email shows its frame: "Security · always sent" ("Sécurité · toujours envoyé") in the
+  header and "Security e-mail about your account: it cannot be turned off." ("E-mail de sécurité lié
+  à votre compte : il ne peut pas être désactivé.") in the footer (`partials/security-header.mjml`,
+  `partials/security-footer.mjml` and their `.fr.mjml` translations). The rows "Device", "IP
+  address" and "Date" (`partials/client-rows.mjml`) replace the "Lieu (approximatif)" of the
   mockup: no place is derived from the IP address.
 
 ## Headers and consent

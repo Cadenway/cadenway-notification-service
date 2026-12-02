@@ -161,6 +161,7 @@ export class InMemoryInvitationEmailDeliveries implements InvitationEmailDeliver
             role: stored.draft.role,
             status: stored.status,
             validity: stored.draft.validity,
+            language: stored.draft.language,
             content: this.contents.get(deliveryId) ?? null,
           },
     );

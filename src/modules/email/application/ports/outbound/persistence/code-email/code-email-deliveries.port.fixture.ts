@@ -132,6 +132,7 @@ export class InMemoryCodeEmailDeliveries implements CodeEmailDeliveries {
             purpose: stored.draft.purpose,
             status: stored.status,
             validity: stored.draft.validity,
+            language: stored.draft.language,
             content: this.contents.get(deliveryId) ?? null,
           },
     );

@@ -1,8 +1,8 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
     <mj-preview
-      >Une connexion vient d’annuler la suppression de votre compte, qui reste actif.</mj-preview
+      >A sign-in just cancelled the deletion of your account, which stays active.</mj-preview
     >
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
@@ -16,21 +16,20 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Suppression annulée
+            Deletion cancelled
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            Une connexion à votre compte vient d’annuler sa suppression programmée : votre compte
-            reste actif, avec vos données.
+            A sign-in to your account just cancelled its scheduled deletion: your account stays
+            active, with your data.
           </mj-text>
           <mj-include path="../partials/client-rows.mjml" />
           <mj-text padding="0 0 20px 0">
-            Vous souhaitez toujours supprimer votre compte ? Programmez de nouveau la suppression
-            depuis votre profil.
+            Still want to delete your account? Schedule the deletion again from your profile.
           </mj-text>
           <mj-divider border-width="1px" border-color="#e4e4e7" padding="0 0 20px 0" />
           <mj-text padding="0 0 20px 0">
-            <strong>Ce n’était pas vous ?</strong> Quelqu’un connaît peut-être votre mot de passe :
-            changez-le depuis votre profil, puis vérifiez vos sessions.
+            <strong>Wasn’t this you?</strong> Someone may know your password: change it from your
+            profile, then check your sessions.
           </mj-text>
           <mj-button
             href="{{sessionsUrl}}"
@@ -39,7 +38,7 @@
             color="#18181b"
             border="1px solid #e4e4e7"
           >
-            Vérifier mes sessions
+            Check my sessions
           </mj-button>
         </mj-column>
       </mj-section>

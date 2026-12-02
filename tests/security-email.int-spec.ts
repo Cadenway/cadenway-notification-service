@@ -210,7 +210,7 @@ function issued(
     organizationId: null,
     actor: { type: 'user', id: camilleMartin.id },
     userId: camilleMartin.id,
-    language: 'en',
+    language: 'fr',
     timeZone: 'Europe/Paris',
     ...fields,
   });
@@ -573,7 +573,7 @@ describe('security e-mails', () => {
       'L’adresse e-mail de votre compte a été remplacée par camille@ateliernord.fr',
     );
     expect(message.Text).toContain(
-      `Date : ${dateTimeLabel(new Date(changed.occurredAt), 'Europe/Paris')}`,
+      `Date : ${dateTimeLabel(new Date(changed.occurredAt), 'Europe/Paris', 'fr')}`,
     );
   });
 
@@ -899,7 +899,7 @@ describe('security e-mails', () => {
         [
           'Méthode : Application d’authentification',
           'Codes de secours : 10 codes générés',
-          `Activée le : ${dateTimeLabel(new Date(enabled.occurredAt), 'America/New_York')}`,
+          `Activée le : ${dateTimeLabel(new Date(enabled.occurredAt), 'America/New_York', 'fr')}`,
         ],
       ],
       [
@@ -958,6 +958,27 @@ describe('security e-mails', () => {
         );
       },
     );
+
+    it('e-mails the change in English for an account whose language is not French', async () => {
+      const event = twoStepChanged('authenticator-app-replaced', { language: 'en-GB' });
+
+      publishAsIdentity('user.two-step-verification-changed.v1', event, event.id);
+
+      const { message, headers, copies } = await emailOf(event.id);
+      expect(copies).toBe(1);
+      expect(message.Subject).toBe('Your authenticator app was replaced');
+      expect(message.Text).toContain(
+        'A new authenticator app was just set up for your account: codes from the previous one are no longer accepted.',
+      );
+      expect(message.Text).toContain('Device: Firefox on Windows');
+      expect(message.Text).toContain('IP address: 192.0.2.14');
+      expect(message.Text).toContain(
+        'Manage two-step verification: http://app.cadenway.localhost/account/security',
+      );
+      expect(message.HTML).toContain('lang="en"');
+      expect(message.HTML).toContain('Security · always sent');
+      expect(headers).not.toHaveProperty('List-Unsubscribe');
+    });
 
     it('sends one e-mail when the same change is delivered again', async () => {
       const before = await messageCount();

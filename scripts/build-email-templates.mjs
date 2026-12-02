@@ -1,6 +1,7 @@
 // Compiles the e-mail templates of src/modules/email/infrastructure/adapters/templates once, at build time:
 // each <template>/html.mjml through MJML with strict validation, then the HTML, <template>/text.hbs
-// and <template>/subject.hbs through the Handlebars precompiler. The result is one ES module,
+// and <template>/subject.hbs through the Handlebars precompiler, and likewise each translation
+// (html.fr.mjml, text.fr.hbs and subject.fr.hbs as "<template>.fr"). The result is one ES module,
 // templates/generated/email-templates.js, that the running service loads with the Handlebars
 // runtime only: the MJML compiler and the Handlebars compiler never run in the image
 // (cw-email-templates).
@@ -29,6 +30,10 @@ const outputFile = join(outputDirectory, 'email-templates.js');
 
 // Folders of the templates directory that are not templates.
 const notTemplates = new Set(['generated', 'partials']);
+
+// A translation of a template sits next to its English source: html.<locale>.mjml, with
+// text.<locale>.hbs and subject.<locale>.hbs, compiled as the template "<name>.<locale>".
+const translation = /^html\.([a-z]{2})\.mjml$/u;
 
 // `mjml-core` is a CommonJS module whose function is its default export.
 const mjml2html = mjmlCore.default ?? mjmlCore;
@@ -71,9 +76,10 @@ async function compileMjml(file) {
 }
 
 /**
- * Builds the generated module from every template folder.
+ * Builds the generated module from every template folder and its translations.
  *
- * @returns {Promise<readonly string[]>} The names of the compiled templates.
+ * @returns {Promise<readonly string[]>} The names of the compiled templates, translations
+ * included ("sign-in", "sign-in.fr").
  */
 export async function buildEmailTemplates() {
   const entries = await readdir(templatesDirectory, { withFileTypes: true });
@@ -83,20 +89,29 @@ export async function buildEmailTemplates() {
     .sort();
 
   const compiled = [];
+  const keys = [];
   for (const name of names) {
     const folder = join(templatesDirectory, name);
-    const html = await compileMjml(join(folder, 'html.mjml'));
-    const text = await readFile(join(folder, 'text.hbs'), 'utf8');
-    const subject = (await readFile(join(folder, 'subject.hbs'), 'utf8')).trim();
-    compiled.push(
-      [
-        `  ${JSON.stringify(name)}: {`,
-        `    subject: ${precompile(subject, false)},`,
-        `    html: ${precompile(html, true)},`,
-        `    text: ${precompile(text, false)},`,
-        '  },',
-      ].join('\n'),
-    );
+    const locales = (await readdir(folder))
+      .map((file) => translation.exec(file)?.[1])
+      .filter((locale) => locale !== undefined)
+      .sort();
+    for (const suffix of ['', ...locales.map((locale) => `.${locale}`)]) {
+      const key = `${name}${suffix}`;
+      const html = await compileMjml(join(folder, `html${suffix}.mjml`));
+      const text = await readFile(join(folder, `text${suffix}.hbs`), 'utf8');
+      const subject = (await readFile(join(folder, `subject${suffix}.hbs`), 'utf8')).trim();
+      keys.push(key);
+      compiled.push(
+        [
+          `  ${JSON.stringify(key)}: {`,
+          `    subject: ${precompile(subject, false)},`,
+          `    html: ${precompile(html, true)},`,
+          `    text: ${precompile(text, false)},`,
+          '  },',
+        ].join('\n'),
+      );
+    }
   }
 
   const module = [
@@ -113,7 +128,7 @@ export async function buildEmailTemplates() {
   const temporary = `${outputFile}.${String(process.pid)}.tmp`;
   await writeFile(temporary, module, 'utf8');
   await rename(temporary, outputFile);
-  return names;
+  return keys;
 }
 
 /**

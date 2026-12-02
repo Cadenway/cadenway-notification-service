@@ -269,6 +269,7 @@ export class DrizzleInvitationEmailDeliveryRepository implements InvitationEmail
           readonly status: string;
           readonly issuedAt: Date;
           readonly expiresAt: Date;
+          readonly language: string;
           readonly recipientEmail: string | null;
           readonly inviterName: string | null;
           readonly organizationName: string | null;
@@ -281,6 +282,7 @@ export class DrizzleInvitationEmailDeliveryRepository implements InvitationEmail
             status: invitationEmailDeliveries.status,
             issuedAt: invitationEmailDeliveries.issuedAt,
             expiresAt: invitationEmailDeliveries.expiresAt,
+            language: invitationEmailDeliveries.language,
             recipientEmail: pendingInvitationEmails.recipientEmail,
             inviterName: pendingInvitationEmails.inviterName,
             organizationName: pendingInvitationEmails.organizationName,
@@ -311,6 +313,7 @@ export class DrizzleInvitationEmailDeliveryRepository implements InvitationEmail
           role: oneOf(ROLES, row.role, 'role'),
           status: oneOf(STATUSES, row.status, 'status'),
           validity: InvitationValidity.between(row.issuedAt, row.expiresAt),
+          language: row.language,
           content:
             row.recipientEmail === null ||
             row.inviterName === null ||
