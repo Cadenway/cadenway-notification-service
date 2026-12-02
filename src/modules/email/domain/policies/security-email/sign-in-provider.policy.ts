@@ -30,15 +30,27 @@ const USERNAME_PATTERN: RegExp = /^@[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?$
  * Constant ADDRESS_PATTERN
  *
  * @description
- * What the address of a provider account may look like to be shown: a plain local part of up to 64
- * letters, digits, dots, hyphens, underscores, plus or percent signs, then a domain of labels of
- * letters, digits and inner hyphens ("camille.martin@ateliernord.fr"). No quoted local part, no
- * space, no sign a mail client could read as markup.
+ * What the address of a provider account may look like to be shown: an RFC 5322 dot-atom local
+ * part (ASCII letters, digits and ``!#$%&'*+/=?^_`{|}~-``, with dots neither leading, trailing nor
+ * doubled, "o'brien", "a+b"), then a domain of labels of letters, digits and inner hyphens
+ * ("camille.martin@ateliernord.fr"). No quoted local part, no space, no `<`, `>`, `"` or other
+ * sign outside the dot-atom, no control, format, bidirectional or non-ASCII character. The HTML
+ * part escapes the signs it keeps (`'`, `&`, `=`, `` ` ``).
  *
  * @type {RegExp}
  */
 const ADDRESS_PATTERN: RegExp =
-  /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u;
+  /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u;
+
+/**
+ * Constant MAX_LOCAL_PART_LENGTH
+ *
+ * @description
+ * The longest local part of an address, 64 characters (RFC 5321).
+ *
+ * @type {number}
+ */
+const MAX_LOCAL_PART_LENGTH: number = 64;
 
 /**
  * Constant MAX_LABEL_LENGTH
@@ -87,5 +99,10 @@ export function shownProviderAccountLabel(label: string | null): string | null {
   if (label === null || label.length > MAX_LABEL_LENGTH) {
     return null;
   }
-  return USERNAME_PATTERN.test(label) || ADDRESS_PATTERN.test(label) ? label : null;
+  if (USERNAME_PATTERN.test(label)) {
+    return label;
+  }
+  return ADDRESS_PATTERN.test(label) && label.lastIndexOf('@') <= MAX_LOCAL_PART_LENGTH
+    ? label
+    : null;
 }

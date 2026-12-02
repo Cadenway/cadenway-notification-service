@@ -31,6 +31,10 @@ describe('shownProviderAccountLabel', () => {
     ['a Google address', 'camille.martin@ateliernord.fr'],
     ['an address with a plus sign', 'camille.martin+cadenway@gmail.com'],
     ['a Microsoft address', 'c.martin@ateliernord.onmicrosoft.com'],
+    ['an address with an apostrophe', "o'brien@example.com"],
+    ['an address with a plus sign only', 'a+b@example.com'],
+    ['an address with every dot-atom sign', "!#$%&'*+/=?^_`{|}~-@example.com"],
+    ['an address with a local part of 64 characters', `${'c'.repeat(64)}@example.com`],
   ])('shows %s', (_kind, label) => {
     expect(shownProviderAccountLabel(label)).toBe(label);
   });
@@ -55,6 +59,16 @@ describe('shownProviderAccountLabel', () => {
     ['an address without a top-level domain', 'camille@localhost'],
     ['an address with a space', 'camille martin@ateliernord.fr'],
     ['an address with a bidirectional override', 'camille‮@ateliernord.fr'],
+    ['an address with a zero-width space', 'camille​@ateliernord.fr'],
+    ['an address with a control character', 'camille\u0000@ateliernord.fr'],
+    ['an address with letters outside ASCII', 'сamille@ateliernord.fr'],
+    ['an address with a script tag', '<script>alert(1)</script>@example.com'],
+    ['an address with angle brackets', 'camille<b>@example.com'],
+    ['an address whose local part starts with a dot', '.camille@example.com'],
+    ['an address whose local part ends with a dot', 'camille.@example.com'],
+    ['an address whose local part doubles a dot', 'camille..martin@example.com'],
+    ['an address with a local part over 64 characters', `${'c'.repeat(65)}@example.com`],
+    ['an address with two at signs', 'camille@martin@example.com'],
     [
       'an address longer than the contract allows',
       `c@${['a', 'b', 'c', 'd'].map((letter) => letter.repeat(63)).join('.')}.fr`,

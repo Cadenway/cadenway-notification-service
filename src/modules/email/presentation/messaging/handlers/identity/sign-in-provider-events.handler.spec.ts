@@ -354,6 +354,45 @@ describe('SignInProviderEventsHandler', () => {
     ]);
   });
 
+  it.each([
+    ["o'brien@example.com", '<strong>o&#x27;brien@example.com</strong>'],
+    ['a+b@example.com', '<strong>a+b@example.com</strong>'],
+  ])(
+    'shows the address %s of the provider account, escaped in the HTML part',
+    async (accountLabel, html) => {
+      await start(true);
+
+      await deliver('user.sign-in-provider-linked.v1', {
+        ...linked,
+        provider: 'google',
+        accountLabel,
+      });
+      await workQueue();
+
+      expect(sender.sent[0]?.text).toContain(
+        `Le compte Google ${accountLabel} vient d’être associé à votre compte Cadenway`,
+      );
+      expect(sender.sent[0]?.html).toContain(html);
+    },
+  );
+
+  it('names no provider account for a label that carries markup', async () => {
+    await start(true);
+
+    await deliver('user.sign-in-provider-linked.v1', {
+      ...linked,
+      provider: 'google',
+      accountLabel: '<script>alert(1)</script>@example.com',
+    });
+    await workQueue();
+
+    expect(sender.sent[0]?.text).toContain(
+      'Un compte Google vient d’être associé à votre compte Cadenway',
+    );
+    expect(sender.sent[0]?.html).not.toContain('<script>alert(1)');
+    expect(sender.sent[0]?.html).not.toContain('&lt;script&gt;');
+  });
+
   it('sends one e-mail when the same event is delivered again', async () => {
     await start(true);
 

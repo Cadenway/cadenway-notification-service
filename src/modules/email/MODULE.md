@@ -232,8 +232,9 @@ transaction, under the lock that orders it with the tombstone.
   chooses it. The label of a provider account (`accountLabel`, `sign-in-provider.policy`) is shown
   whenever it has the syntax of a provider username (`@`, then the ASCII letters, digits, hyphens,
   underscores and dots of GitHub and GitLab, as in `@camille2026` or `@camille.martin`) or of a
-  plain address (the provider's address of the account, shown as the notice of a changed address
-  shows the new one), within the 254 characters of the contract, since the contract wants the
+  plain address with an RFC 5322 dot-atom local part of up to 64 ASCII characters (`o'brien`,
+  `a+b`; the provider's address of the account, shown as the notice of a changed address shows
+  the new one), within the 254 characters of the contract, since the contract wants the
   person to recognize the provider account; a label with a link, markup, a space, a control,
   format or bidirectional character, or one too long, is not repeated, and the e-mail names no
   provider account ("Un compte GitHub vient d’être associé"). A provider this version does not
