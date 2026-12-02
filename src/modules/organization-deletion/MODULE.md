@@ -4,8 +4,10 @@
 
 Applies the deletion of organizations for this service (`asyncapi/organization-service.yaml`,
 `x-consumers` of notification-service): it consumes the three deletion events, e-mails the owner at
-each step, erases the data every module keeps of a deleted organization, and recovers the deletions
-it missed from the tombstone export of organization-service. The deletion state belongs to
+each step, erases the data every module keeps of a deleted organization, recovers the deletions it
+missed from the tombstone export of organization-service, and reconciles the stops of the reminders
+and digests with organization-service after each full scan of that export. The deletion state
+belongs to
 organization lifecycle; each module erases its own tables through its public erasure.
 
 ## Public entry points
@@ -14,11 +16,19 @@ None.
 
 ## Owned tables
 
-`organization_deletion_recovery` (migration `0016`): the positions of this service in
+`organization_deletion_recovery` (migrations `0016` and `0017`): the positions of this service in
 `GET /internal/v1/deleted-organizations`, one row keyed `deleted-organizations`: the opaque cursor of
 the next incremental page, the cursor of the daily full rescan in progress with when it started,
-and when the last full scan reached the end of the export. System policy only,
-row-level security forced.
+and when the last full scan reached the end of the export; and the progress of the reconciliation
+of the stops: the generation the last full scan requested (`reconciliation_generation`), the last
+one reconciled (`reconciled_generation`), whether a full scan queued the next one
+(`reconciliation_queued`), the cursor of the pending deletions in the generation,
+whether they reached their end (`pending_complete`), and the last local stop looked up. System
+policy only, row-level security forced.
+
+`organization_deletion_reconciliation_listings` (migration `0017`): the organizations the pending
+deletions listed in a generation, keyed `(generation, organization_id)`, deleted once their
+generation is reconciled or a newer one requested. System policy only, row-level security forced.
 
 `organization_deletion_emails` (migration `0016`): the content of each deletion e-mail not sent yet
 (the step, the owner's account id, the organization name, the dates of the scheduling), one row per
@@ -32,9 +42,12 @@ The kit owns, in `pgboss`, the tenant queues
 
 ## API
 
-None. It calls `GET /internal/v1/deleted-organizations` of organization-service
-(`listDeletedOrganizationsInternal`) as the system actor `notification-service`, without an
-organization, and `GET /internal/v1/users/{userId}/notification-recipient` of identity-service.
+None. It calls, of organization-service, `GET /internal/v1/deleted-organizations`
+(`listDeletedOrganizationsInternal`), `GET /internal/v1/pending-organization-deletions`
+(`listPendingOrganizationDeletionsInternal`) and
+`POST /internal/v1/organization-deletion-states/lookup` (`getOrganizationDeletionStatesInternal`),
+as the system actor `notification-service`, without an organization, and
+`GET /internal/v1/users/{userId}/notification-recipient` of identity-service.
 
 ## Events emitted
 
@@ -55,11 +68,14 @@ Each runs in the tenant transaction of its organization, deduplicated on the eve
 ## Invariants
 
 - A scheduling newer than the applied `deletionSequence` makes the organization `pending`, which
-  stops its reminders and digests, and e-mails the owner (the actor) once per deletion: the
-  organization name, the deletion date and "Cancel deletion" to the organization picker
-  (`/organizations`). A newer cancellation makes it `active` again and e-mails the owner once per
-  deletion, with the name of the scheduling when it was seen. An older fact changes nothing and
-  sends nothing.
+  stops its reminders and digests; a newer cancellation makes it `active` again. An older fact
+  changes no state.
+- A scheduling or a cancellation e-mails the owner (the actor) exactly once, when its
+  `deletionSequence` is at least the applied one and greater than the last e-mailed one, and never
+  behind the terminal fence: the scheduling with the organization name, the deletion date and
+  "Cancel deletion" to the organization picker (`/organizations`), the cancellation with the name
+  of the scheduling when it was seen. So the event of a transition the reconciliation already
+  applied still sends its e-mail; an older event sends none.
 - `organization.deleted.v1` is final: whatever was applied, it writes the tombstone, e-mails
   `ownerUserId` with `organization.name` once per organization and stages the erasure; every later
   fact of the organization, in any module, is dropped. A tombstone of the export has the same
@@ -80,12 +96,30 @@ Each runs in the tenant transaction of its organization, deduplicated on the eve
 - A newer cancellation also plans again at once, through activity digests, every account whose
   digest items of the organization waited for the deletion.
 
-- A missed cancellation does not pause an organization forever: once a full scan of the export
-  reaches its end, every organization still `pending` whose `deleteAt` was more than a day before
-  the start of that scan has no tombstone and was not deleted, so it becomes `active` again, its
-  held digests are planned at once, its reminders fire at their next check, and the recovery logs
-  it as a warning. The start of a rescan that spans runs is kept in `organization_deletion_recovery`
-  (`scan_started_at`).
+- Each full scan of the tombstone export that reaches its end requests a new generation of the
+  reconciliation of the stops (`asyncapi/organization-service.yaml`, "Reconciliation of the
+  stops"), which stays pending until reconciled; a full scan that ends while one is pending never
+  replaces it but queues the next, which starts when it is reconciled. Every run continues the
+  pending generation, even when its scans of the tombstones fail, state only, sending no e-mail,
+  within 20 pages (of pending deletions or of local stops, each with at most one lookup). Step 1
+  walks the pending deletions from the kept cursor, across runs, and applies each listed one newer
+  than the state as a missed scheduling, each in the tenant transaction of its organization, then
+  records the page's listings and next cursor. Step 2 starts only once that walk reached
+  `nextCursor: null` in the generation, and looks up, 100 per call, from the last stop recorded
+  after each page, every local stop (pending, not fenced, with or without the name of its
+  scheduling) the walk did not list, applying each answer in the tenant transaction of its
+  organization against the sequence held then: `active` at least as recent releases the stop,
+  plans its held digests at once and lets its reminders fire at their next check; a newer
+  `pending-deletion` is applied as the scheduling; `deleted` records the terminal fence, which
+  drops every later scheduling or cancellation while the tombstone, its last e-mail and the erasure
+  still come from `organization.deleted.v1` or the tombstone export. Any other answer and `unknown`
+  (logged as a warning) keep the stop; an error, `404` or `503` keeps the stop and the generation
+  pending at the position reached, for the next run. A refused cursor walks the generation again
+  from the first page, its listings cleared. The generation is reconciled only when step 2
+  reaches the last stop.
+- The progress is written only by conditional updates against the generation and the position the
+  run read; the generation is marked reconciled, and the queued one started, by one such update. A
+  run that overlaps another stops at its first refused write and never overwrites it.
 
 ## Transactions
 
@@ -96,7 +130,10 @@ export answers. It then reads each page outside any transaction, applies each to
 tenant transaction of its organization, and keeps the cursor of the next page in a system
 transaction; at the end of the export it keeps the cursor of the last page, read again by the next
 run. A cursor organization-service refuses (`400 request.invalid`) starts the scan again from the
-first page.
+first page. A full scan that reaches the end requests its reconciliation generation, then records
+the scan, each in its own system transaction. The reconciliation reads organization-service
+outside any transaction, applies each answer in its own tenant transaction, then records its
+progress in a system transaction.
 
 ## Decisions
 

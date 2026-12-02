@@ -17,8 +17,12 @@ import {
 } from '@cadenway/contracts/events/organization-service';
 import { GetNotificationRecipientInternalResponse } from '@cadenway/contracts/validators/internal/identity-service';
 import {
+  GetOrganizationDeletionStatesInternalBody,
+  GetOrganizationDeletionStatesInternalResponse,
   ListDeletedOrganizationsInternalQueryParams,
   ListDeletedOrganizationsInternalResponse,
+  ListPendingOrganizationDeletionsInternalQueryParams,
+  ListPendingOrganizationDeletionsInternalResponse,
 } from '@cadenway/contracts/validators/internal/organization-service';
 import {
   createApplication,
@@ -43,12 +47,15 @@ import { notificationIdentityTestKey } from './support/notification-identity-tes
 // The deletion of an organization end to end, on the dependencies of compose.dev.yaml started as a
 // throwaway Compose project on free ports: the three events published on EVENTS as
 // organization-service does, the owner e-mails read back from a disposable Mailpit, the erasure
-// read from PostgreSQL, and the tombstone export served by a synthetic organization-service.
+// read from PostgreSQL, and the tombstone export, the pending deletions and the lookup of the
+// deletion states served by a synthetic organization-service.
 
 const composeFile = fileURLToPath(new URL('../compose.dev.yaml', import.meta.url));
 const project = `cadenway-notification-orgdel-test-${String(process.pid)}`;
 const WEB_APP = 'https://app.example.test';
 const DELETED_ORGANIZATIONS = '/internal/v1/deleted-organizations';
+const PENDING_DELETIONS = '/internal/v1/pending-organization-deletions';
+const DELETION_STATES = '/internal/v1/organization-deletion-states/lookup';
 const WAIT = { timeout: 25_000, interval: 200 };
 
 const mailList = z.object({
@@ -200,6 +207,18 @@ describe('deletion of an organization', () => {
   const tombstones: z.input<typeof ListDeletedOrganizationsInternalResponse>['items'][number][] =
     [];
   const exportCursors: (string | undefined)[] = [];
+  const pendingDeletions: z.input<
+    typeof ListPendingOrganizationDeletionsInternalResponse
+  >['items'][number][] = [];
+  const deletionStates = new Map<
+    string,
+    z.input<typeof GetOrganizationDeletionStatesInternalResponse>['items'][number]
+  >();
+  const lookups: string[][] = [];
+  let lookupFailure: 404 | 503 | null = null;
+  let tombstonesUnavailable = false;
+  let pendingCursorRejections = 0;
+  const pendingCursors: (string | undefined)[] = [];
   let endpoint: ReturnType<typeof createServer> | undefined;
   let notification: NestExpressApplication | undefined;
   let mailpitUrl = '';
@@ -252,6 +271,70 @@ describe('deletion of an organization', () => {
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(profile));
   }
 
+  /**
+   * Serves the pending deletions two per page and the lookup of the deletion states, every known
+   * id answered from `deletionStates`, the others as unknown; `lookupFailure` answers the lookup
+   * as an unavailable service or a release that does not serve it yet.
+   */
+  async function reconciliationRequest(
+    url: URL,
+    incoming: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    if (url.pathname === PENDING_DELETIONS) {
+      const { cursor } = ListPendingOrganizationDeletionsInternalQueryParams.parse(
+        Object.fromEntries(url.searchParams),
+      );
+      pendingCursors.push(cursor);
+      if (cursor !== undefined && pendingCursorRejections > 0) {
+        pendingCursorRejections -= 1;
+        response.writeHead(400, { 'Content-Type': 'application/problem+json' }).end(
+          JSON.stringify({
+            type: 'about:blank',
+            title: 'Bad Request',
+            status: 400,
+            code: 'request.invalid',
+          }),
+        );
+        return;
+      }
+      const start = cursor === undefined ? 0 : Number(cursor.slice('pending-'.length));
+      const items = pendingDeletions.slice(start, start + 2);
+      const next = start + items.length;
+      const page = ListPendingOrganizationDeletionsInternalResponse.parse({
+        items,
+        nextCursor: next < pendingDeletions.length ? `pending-${String(next)}` : null,
+      });
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(page));
+      return;
+    }
+    if (lookupFailure !== null) {
+      response.writeHead(lookupFailure, { 'Content-Type': 'application/problem+json' }).end(
+        JSON.stringify({
+          type: 'about:blank',
+          title: 'Unavailable',
+          status: lookupFailure,
+          code: lookupFailure === 404 ? 'route.not-found' : 'service.unavailable',
+        }),
+      );
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of incoming) chunks.push(Buffer.from(chunk as Uint8Array));
+    const { organizationIds } = GetOrganizationDeletionStatesInternalBody.parse(
+      JSON.parse(Buffer.concat(chunks).toString('utf8')),
+    );
+    lookups.push(organizationIds);
+    const answer = GetOrganizationDeletionStatesInternalResponse.parse({
+      items: organizationIds.flatMap((id) => {
+        const state = deletionStates.get(id);
+        return state === undefined ? [] : [state];
+      }),
+      unknown: organizationIds.filter((id) => !deletionStates.has(id)),
+    });
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
+  }
+
   /** Serves the tombstones two per page to the system actor of notification-service only. */
   async function organizationRequest(
     verifier: InternalTokenVerifier,
@@ -275,10 +358,18 @@ describe('deletion of an organization', () => {
       return;
     }
     const url = new URL(incoming.url ?? '/', 'http://organization.test');
+    if (url.pathname !== DELETED_ORGANIZATIONS) {
+      await reconciliationRequest(url, incoming, response);
+      return;
+    }
     const { cursor } = ListDeletedOrganizationsInternalQueryParams.parse(
       Object.fromEntries(url.searchParams),
     );
     exportCursors.push(cursor);
+    if (tombstonesUnavailable) {
+      response.writeHead(500).end();
+      return;
+    }
     if (cursor !== undefined && !/^after-\d+$/u.test(cursor)) {
       response.writeHead(400, { 'Content-Type': 'application/problem+json' }).end(
         JSON.stringify({
@@ -316,7 +407,9 @@ describe('deletion of an organization', () => {
       trustedIssuers: { 'notification-service': [publicKeyOf(notificationKey)] },
     });
     const server = createServer((incoming, response) => {
-      const result = incoming.url?.startsWith(DELETED_ORGANIZATIONS)
+      const result = [DELETED_ORGANIZATIONS, PENDING_DELETIONS, DELETION_STATES].some((route) =>
+        incoming.url?.startsWith(route),
+      )
         ? organizationRequest(organizationVerifier, incoming, response)
         : identityRequest(identityVerifier, incoming, response);
       void result.catch(() => {
@@ -449,7 +542,9 @@ describe('deletion of an organization', () => {
   function stateOf(organizationId: string) {
     return inTenant(organizationId, async (query) => {
       const { rows } = await query(
-        `select status, applied_sequence, organization_name, erased_at from organization_deletion_states
+        `select status, applied_sequence, emailed_sequence, organization_name, delete_at, erased_at,
+                terminal_fence, final_sequence
+           from organization_deletion_states
           where organization_id = $1`,
         [organizationId],
       );
@@ -458,8 +553,12 @@ describe('deletion of an organization', () => {
           z.object({
             status: z.string(),
             applied_sequence: z.number(),
+            emailed_sequence: z.number(),
             organization_name: z.string().nullable(),
+            delete_at: z.date().nullable(),
             erased_at: z.date().nullable(),
+            terminal_fence: z.boolean(),
+            final_sequence: z.number().nullable(),
           }),
         )
         .parse(rows)[0];
@@ -736,5 +835,378 @@ describe('deletion of an organization', () => {
     await runRecovery();
     expect(exportCursors.slice(before, before + 2)).toEqual(['expired-cursor', undefined]);
     expect(await mailsTo(owner.email)).toHaveLength(1);
+  });
+
+  /** Makes the next recovery read the whole export again, so that it reconciles the stops. */
+  async function runFullScan(): Promise<void> {
+    await app()
+      .get(SystemTransactionRunner)
+      .run(({ client }) =>
+        client.query(
+          `update organization_deletion_recovery
+              set scanned_at = null, scan_cursor = null, scan_started_at = null
+            where source = 'deleted-organizations'`,
+        ),
+      );
+    await runRecovery();
+  }
+
+  /** A new organization pending its deletion at `deletionSequence`, its scheduling e-mailed. */
+  function pendingOrganization(deletionSequence: number): {
+    organizationId: string;
+    owner: Owner;
+    deletionId: string;
+  } {
+    const organizationId = randomUUID();
+    const owner = newOwner('en');
+    owners.set(owner.id, owner);
+    const deletionId = randomUUID();
+    publish(
+      ORGANIZATION_DELETION_SCHEDULED_V1,
+      scheduled(organizationId, owner, deletionSequence, deletionId),
+    );
+    return { organizationId, owner, deletionId };
+  }
+
+  /** Waits until the owner received exactly these subjects. */
+  async function expectMails(owner: Owner, subjects: readonly string[]): Promise<void> {
+    await vi.waitFor(async () => {
+      const received = (await mailsTo(owner.email)).map(({ Subject }) => Subject).sort();
+      expect(received).toEqual([...subjects].sort());
+    }, WAIT);
+  }
+
+  it('reconciles the stops from the pending deletions and the lookup, state only, without e-mail', async () => {
+    const SCHEDULED = 'The deletion of your organization is scheduled';
+    const CANCELLED = 'The deletion of your organization was cancelled';
+    const DELETED = 'Your organization was deleted';
+    // Step 1: a scheduling this service never saw, listed by the pending deletions.
+    const listed = randomUUID();
+    const listedOwner = newOwner('en');
+    owners.set(listedOwner.id, listedOwner);
+    const listedDeletion = randomUUID();
+    pendingDeletions.push({
+      organizationId: listed,
+      deletionSequence: 3,
+      deletionId: listedDeletion,
+      deleteAt: '2027-02-01T10:00:00Z',
+    });
+    // Step 2: local stops the export does not list, one per answer of the lookup.
+    const released = pendingOrganization(1);
+    const rescheduled = pendingOrganization(1);
+    const lower = pendingOrganization(5);
+    const unknown = pendingOrganization(1);
+    const fenced = pendingOrganization(1);
+    await waitUntilHandled('apply-organization-deletion-scheduled');
+    for (const { owner } of [released, rescheduled, lower, unknown, fenced]) {
+      await expectMails(owner, [SCHEDULED]);
+    }
+    const newDeletion = randomUUID();
+    deletionStates.set(released.organizationId, {
+      organizationId: released.organizationId,
+      status: 'active',
+      deletionSequence: 2,
+      pendingDeletion: null,
+    });
+    deletionStates.set(rescheduled.organizationId, {
+      organizationId: rescheduled.organizationId,
+      status: 'pending-deletion',
+      deletionSequence: 4,
+      pendingDeletion: { deletionId: newDeletion, deleteAt: '2027-03-01T10:00:00Z' },
+    });
+    deletionStates.set(lower.organizationId, {
+      organizationId: lower.organizationId,
+      status: 'active',
+      deletionSequence: 3,
+      pendingDeletion: null,
+    });
+    deletionStates.set(fenced.organizationId, {
+      organizationId: fenced.organizationId,
+      status: 'deleted',
+      deletionSequence: 3,
+      pendingDeletion: null,
+    });
+    const lookedUpBefore = lookups.length;
+
+    await runFullScan();
+
+    const lookedUp = lookups.slice(lookedUpBefore).flat();
+    expect(lookedUp).not.toContain(listed);
+    expect(lookedUp).toEqual(
+      expect.arrayContaining(
+        [released, rescheduled, lower, unknown, fenced].map(({ organizationId }) => organizationId),
+      ),
+    );
+    expect(await stateOf(listed)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 3,
+      emailed_sequence: 0,
+      organization_name: null,
+      delete_at: new Date('2027-02-01T10:00:00Z'),
+      terminal_fence: false,
+    });
+    expect(await stateOf(released.organizationId)).toMatchObject({
+      status: 'active',
+      applied_sequence: 2,
+      emailed_sequence: 1,
+      delete_at: null,
+    });
+    expect(await stateOf(rescheduled.organizationId)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 4,
+      delete_at: new Date('2027-03-01T10:00:00Z'),
+    });
+    expect(await stateOf(lower.organizationId)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 5,
+    });
+    expect(await stateOf(unknown.organizationId)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 1,
+    });
+    expect(await stateOf(fenced.organizationId)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 1,
+      terminal_fence: true,
+      final_sequence: 3,
+    });
+
+    // A late cancellation older than the reconciled scheduling is stale; the event of the
+    // reconciled scheduling still sends its e-mail, exactly once, and gives the stop its name.
+    publish(ORGANIZATION_DELETION_CANCELLED_V1, cancelled(listed, listedOwner, 2, randomUUID()));
+    publish(
+      ORGANIZATION_DELETION_CANCELLED_V1,
+      cancelled(rescheduled.organizationId, rescheduled.owner, 2, rescheduled.deletionId),
+    );
+    await waitUntilHandled('apply-organization-deletion-cancelled');
+    publish(ORGANIZATION_DELETION_SCHEDULED_V1, scheduled(listed, listedOwner, 3, listedDeletion));
+    publish(ORGANIZATION_DELETION_SCHEDULED_V1, scheduled(listed, listedOwner, 3, listedDeletion));
+    await waitUntilHandled('apply-organization-deletion-scheduled');
+    expect(await stateOf(listed)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 3,
+      emailed_sequence: 3,
+      organization_name: 'Atelier Nord',
+    });
+    expect(await stateOf(rescheduled.organizationId)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 4,
+    });
+
+    // The cancellation event of the reconciled release sends its e-mail, the state unchanged.
+    publish(
+      ORGANIZATION_DELETION_CANCELLED_V1,
+      cancelled(released.organizationId, released.owner, 2, released.deletionId),
+    );
+    // Behind the fence, a cancellation is dropped whatever its sequence, without e-mail.
+    publish(
+      ORGANIZATION_DELETION_CANCELLED_V1,
+      cancelled(fenced.organizationId, fenced.owner, 9, fenced.deletionId),
+    );
+    await waitUntilHandled('apply-organization-deletion-cancelled');
+    expect(await stateOf(released.organizationId)).toMatchObject({
+      status: 'active',
+      applied_sequence: 2,
+      emailed_sequence: 2,
+    });
+    expect(await stateOf(fenced.organizationId)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 1,
+      emailed_sequence: 1,
+      terminal_fence: true,
+    });
+
+    // A late organization.deleted.v1 still applies behind the fence, with its last e-mail.
+    publish(ORGANIZATION_DELETED_V1, deleted(fenced.organizationId, fenced.owner, 3));
+    await waitUntilHandled('apply-organization-deleted');
+    await vi.waitFor(async () => {
+      const state = await stateOf(fenced.organizationId);
+      expect(state).toMatchObject({ status: 'deleted', applied_sequence: 3 });
+      expect(state?.erased_at).toBeInstanceOf(Date);
+    }, WAIT);
+
+    await expectMails(listedOwner, [SCHEDULED]);
+    await expectMails(released.owner, [SCHEDULED, CANCELLED]);
+    await expectMails(fenced.owner, [SCHEDULED, DELETED]);
+    for (const { owner } of [rescheduled, lower, unknown]) {
+      await expectMails(owner, [SCHEDULED]);
+    }
+    pendingDeletions.length = 0;
+  });
+
+  /** The generations of the reconciliation: requested by the full scans, and reconciled. */
+  async function generations(): Promise<{ requested: number; reconciled: number }> {
+    const { rows } = await app()
+      .get(SystemTransactionRunner)
+      .run(({ client }) =>
+        client.query(
+          `select reconciliation_generation as requested, reconciled_generation as reconciled
+             from organization_deletion_recovery where source = 'deleted-organizations'`,
+        ),
+      );
+    const [row] = z.array(z.object({ requested: z.number(), reconciled: z.number() })).parse(rows);
+    if (row === undefined) throw new Error('The recovery has not run.');
+    return row;
+  }
+
+  it('keeps a stop and its generation pending while the lookup is unavailable, and retries at every run', async () => {
+    const stopped = pendingOrganization(1);
+    await waitUntilHandled('apply-organization-deletion-scheduled');
+    deletionStates.set(stopped.organizationId, {
+      organizationId: stopped.organizationId,
+      status: 'active',
+      deletionSequence: 2,
+      pendingDeletion: null,
+    });
+
+    lookupFailure = 503;
+    await runFullScan();
+    expect(await stateOf(stopped.organizationId)).toMatchObject({
+      status: 'pending',
+      applied_sequence: 1,
+    });
+    const pending = await generations();
+    expect(pending.reconciled).toBeLessThan(pending.requested);
+
+    // A scheduled run without a new full scan retries the pending generation.
+    lookupFailure = 404;
+    const lookedUpBefore = lookups.length;
+    await runRecovery();
+    expect(await stateOf(stopped.organizationId)).toMatchObject({ status: 'pending' });
+    expect(await generations()).toEqual(pending);
+
+    lookupFailure = null;
+    await runRecovery();
+    expect(lookups.slice(lookedUpBefore).flat()).toContain(stopped.organizationId);
+    expect(await stateOf(stopped.organizationId)).toMatchObject({
+      status: 'active',
+      applied_sequence: 2,
+      emailed_sequence: 1,
+    });
+    expect(await generations()).toEqual({
+      requested: pending.requested,
+      reconciled: pending.requested,
+    });
+  });
+
+  /** The progress of the reconciliation as stored. */
+  async function reconciliationRow() {
+    const { rows } = await app()
+      .get(SystemTransactionRunner)
+      .run(({ client }) =>
+        client.query(
+          `select reconciliation_generation as requested, reconciled_generation as reconciled,
+                  reconciliation_queued as queued, pending_cursor, pending_complete
+             from organization_deletion_recovery where source = 'deleted-organizations'`,
+        ),
+      );
+    const [row] = z
+      .array(
+        z.object({
+          requested: z.number(),
+          reconciled: z.number(),
+          queued: z.boolean(),
+          pending_cursor: z.string().nullable(),
+          pending_complete: z.boolean(),
+        }),
+      )
+      .parse(rows);
+    if (row === undefined) throw new Error('The recovery has not run.');
+    return row;
+  }
+
+  /** Enqueues one recovery run without waiting for it to complete. */
+  async function enqueueRecovery(): Promise<void> {
+    const jobs = app().get(JobsService);
+    await app()
+      .get(SystemTransactionRunner)
+      .run((scope) => jobs.enqueue(scope, RECOVER_DELETED_ORGANIZATIONS_QUEUE, null));
+  }
+
+  it('queues a newer full scan behind an unfinished generation, and continues it when the tombstones fail', async () => {
+    const stopped = pendingOrganization(1);
+    await waitUntilHandled('apply-organization-deletion-scheduled');
+    deletionStates.set(stopped.organizationId, {
+      organizationId: stopped.organizationId,
+      status: 'active',
+      deletionSequence: 2,
+      pendingDeletion: null,
+    });
+    lookupFailure = 503;
+    await runFullScan();
+    const unfinished = await reconciliationRow();
+    expect(unfinished).toMatchObject({ queued: false, pending_complete: true });
+    expect(unfinished.reconciled).toBeLessThan(unfinished.requested);
+
+    // A newer full scan does not replace the unfinished generation: it is queued behind it.
+    await runFullScan();
+    expect(await reconciliationRow()).toMatchObject({
+      requested: unfinished.requested,
+      reconciled: unfinished.reconciled,
+      queued: true,
+      pending_complete: true,
+    });
+
+    // The tombstone export fails, yet the due generation still progresses in that run.
+    lookupFailure = null;
+    tombstonesUnavailable = true;
+    try {
+      await enqueueRecovery();
+      await vi.waitFor(async () => {
+        expect(await stateOf(stopped.organizationId)).toMatchObject({
+          status: 'active',
+          applied_sequence: 2,
+        });
+      }, WAIT);
+    } finally {
+      tombstonesUnavailable = false;
+    }
+    // Reconciling it started the queued generation, from the first page of its walk.
+    expect(await reconciliationRow()).toMatchObject({
+      requested: unfinished.requested + 1,
+      reconciled: unfinished.requested,
+      queued: false,
+      pending_cursor: null,
+      pending_complete: false,
+    });
+  });
+
+  it('walks the pending deletions again from the first page when organization-service refuses its cursor', async () => {
+    const listed = [randomUUID(), randomUUID(), randomUUID()].sort();
+    for (const organizationId of listed) {
+      pendingDeletions.push({
+        organizationId,
+        deletionSequence: 2,
+        deletionId: randomUUID(),
+        deleteAt: '2027-02-01T10:00:00Z',
+      });
+    }
+    pendingCursorRejections = 1;
+    const cursorsBefore = pendingCursors.length;
+    const lookedUpBefore = lookups.length;
+    try {
+      await vi.waitFor(async () => {
+        await runRecovery();
+        const row = await reconciliationRow();
+        expect(row.reconciled).toBe(row.requested);
+      }, WAIT);
+    } finally {
+      pendingDeletions.length = 0;
+    }
+
+    expect(pendingCursors.slice(cursorsBefore, cursorsBefore + 4)).toEqual([
+      undefined,
+      'pending-2',
+      undefined,
+      'pending-2',
+    ]);
+    for (const organizationId of listed) {
+      expect(await stateOf(organizationId)).toMatchObject({
+        status: 'pending',
+        applied_sequence: 2,
+      });
+    }
+    const lookedUp = lookups.slice(lookedUpBefore).flat();
+    for (const organizationId of listed) expect(lookedUp).not.toContain(organizationId);
   });
 });

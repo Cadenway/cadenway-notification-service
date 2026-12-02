@@ -6,10 +6,13 @@ export interface OrganizationDeletionStore {
   // #region Methods
   /**
    * Applies the fact to the deletion state of the organization (organization lifecycle):
-   * `applied` only when the state changed, with the name the cancellation e-mail may show.
+   * `applied` only when the state changed; `emailDue` when the e-mail of the step goes out (a
+   * scheduling or a cancellation once, at least as recent as the state and newer than the last
+   * e-mailed one, never behind the terminal fence), with the name a cancellation e-mail may show.
    */
   apply(fact: OrganizationDeletionFact): Promise<{
     readonly outcome: 'applied' | 'stale' | 'dropped';
+    readonly emailDue: boolean;
     readonly organizationName: string | null;
   }>;
 

@@ -1,12 +1,19 @@
-/** What the transition did, and the name the e-mails of the deletion may show. */
+/** What the transition did, whether its e-mail goes out, and the name that e-mail may show. */
 export interface ApplyOrganizationDeletionOutput {
   // #region Properties
-  /** `applied` only when the state changed: its side effects run then and only then. */
+  /** `applied` only when the state changed: its state side effects run then and only then. */
   readonly outcome: 'applied' | 'stale' | 'dropped';
 
   /**
-   * Name of the organization after the transition: that of the scheduling while pending, kept
-   * by the cancellation of the same deletion, `null` otherwise and on the tombstone.
+   * Whether the e-mail of the step goes out: for a scheduling or a cancellation, once, when its
+   * `deletionSequence` is at least the applied one and greater than the last e-mailed one, never
+   * behind the terminal fence; for the final deletion, when it applied.
+   */
+  readonly emailDue: boolean;
+
+  /**
+   * Name the e-mail may show: that of a scheduling; for a cancellation, that of the scheduling of
+   * the same deletion when it was seen, `null` otherwise; `null` for the final deletion.
    */
   readonly organizationName: string | null;
   // #endregion

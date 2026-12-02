@@ -1,6 +1,7 @@
 import { OrganizationDeletionError } from '../../errors/deletion/organization-deletion.error.js';
 import type { OrganizationDeletionSnapshot } from '../../value-objects/deletion/organization-deletion-snapshot.value-object.js';
 import type { OrganizationDeletionOutcome } from '../../value-objects/deletion/organization-deletion-outcome.value-object.js';
+import type { OrganizationDeletionReconciliation } from '../../value-objects/deletion/organization-deletion-reconciliation.value-object.js';
 import type { OrganizationDeletionTransition } from '../../value-objects/deletion/organization-deletion-transition.value-object.js';
 
 /** Largest sequence the database column holds. */
@@ -10,7 +11,12 @@ const MAX_SEQUENCE = 2_147_483_647;
  * The deletion state of one organization, ordered by `deletionSequence` as
  * `asyncapi/organization-service.yaml` ("Ordering of the deletion events") requires: a scheduling
  * or a cancellation applies only when its sequence is greater than the highest applied one, and
- * `organization.deleted.v1` is final, wins whatever was applied, and drops every later fact.
+ * `organization.deleted.v1` is final, wins whatever was applied, and drops every later fact. The
+ * reconciliation of the stops ("Reconciliation of the stops") applies the same state from the
+ * exports of organization-service, and records the terminal fence of a final deletion observed
+ * before its tombstone. The e-mails of the scheduling and of the cancellation follow their own
+ * sequence (`x-consumers` of notification-service): each goes out once, for an event at least as
+ * recent as the applied state and newer than the last e-mailed one, and never behind the fence.
  */
 export class OrganizationDeletionState {
   // #region Properties
@@ -33,6 +39,9 @@ export class OrganizationDeletionState {
       organizationId,
       status: 'active',
       appliedSequence: 0,
+      emailedSequence: 0,
+      terminalFence: false,
+      finalSequence: null,
       deletionId: null,
       organizationName: null,
       deleteAt: null,
@@ -46,17 +55,21 @@ export class OrganizationDeletionState {
   }
 
   /**
-   * Applies one transition. A scheduling makes the organization `pending` and keeps the name its
+   * Applies one event. A scheduling makes the organization `pending` and keeps the name its
    * e-mails show; a cancellation makes it `active` again and keeps that name only when it cancels
    * the same deletion; the final deletion makes it `deleted`, forgets the name and keeps the
-   * highest sequence seen.
+   * highest sequence seen. `emailDue` tells whether the e-mail of a scheduling or a cancellation
+   * goes out, `organizationName` the name a cancellation e-mail shows. A scheduling not newer than
+   * the state still gives its name to the reconciled scheduling of the same deletion.
    */
   public apply(transition: OrganizationDeletionTransition): {
     readonly state: OrganizationDeletionState;
     readonly outcome: OrganizationDeletionOutcome;
+    readonly emailDue: boolean;
+    readonly organizationName: string | null;
   } {
     const current = this.snapshot;
-    if (current.status === 'deleted') return { state: this, outcome: 'dropped' };
+    if (current.status === 'deleted') return this.unchanged('dropped');
     if (transition.kind === 'deleted') {
       requireSequence(transition.deletionSequence, 0);
       return {
@@ -70,63 +83,143 @@ export class OrganizationDeletionState {
           deletedAt: transition.deletedAt,
         }),
         outcome: 'applied',
+        emailDue: true,
+        organizationName: null,
       };
     }
-    requireSequence(transition.deletionSequence, 1);
-    if (transition.deletionSequence <= current.appliedSequence) {
-      return { state: this, outcome: 'stale' };
+    if (current.terminalFence) return this.unchanged('dropped');
+    const sequence = transition.deletionSequence;
+    requireSequence(sequence, 1);
+    const emailDue = sequence >= current.appliedSequence && sequence > current.emailedSequence;
+    const emailedSequence = emailDue ? sequence : current.emailedSequence;
+    let next: OrganizationDeletionSnapshot;
+    let outcome: OrganizationDeletionOutcome = 'applied';
+    if (sequence <= current.appliedSequence) {
+      outcome = 'stale';
+      const named =
+        transition.kind === 'scheduled' &&
+        current.status === 'pending' &&
+        current.deletionId === transition.deletionId &&
+        current.organizationName === null;
+      next = {
+        ...current,
+        emailedSequence,
+        organizationName: named ? transition.organizationName : current.organizationName,
+      };
+    } else if (transition.kind === 'scheduled') {
+      next = {
+        ...current,
+        status: 'pending',
+        appliedSequence: sequence,
+        emailedSequence,
+        deletionId: transition.deletionId,
+        organizationName: transition.organizationName,
+        deleteAt: transition.deleteAt,
+      };
+    } else {
+      next = {
+        ...current,
+        status: 'active',
+        appliedSequence: sequence,
+        emailedSequence,
+        deletionId: transition.deletionId,
+        organizationName:
+          current.deletionId === transition.deletionId ? current.organizationName : null,
+        deleteAt: null,
+      };
     }
-    if (transition.kind === 'scheduled') {
+    const state =
+      outcome === 'stale' &&
+      next.emailedSequence === current.emailedSequence &&
+      next.organizationName === current.organizationName
+        ? this
+        : new OrganizationDeletionState(next);
+    return {
+      state,
+      outcome,
+      emailDue,
+      organizationName:
+        transition.kind === 'scheduled'
+          ? transition.organizationName
+          : state.snapshot.deletionId === transition.deletionId
+            ? state.snapshot.organizationName
+            : null,
+    };
+  }
+
+  /**
+   * Applies what the reconciliation of the stops learned, against the sequence held now, so an
+   * event applied meanwhile wins ("Reconciliation of the stops"):
+   *
+   * - a pending deletion newer than the state stops the organization (or keeps it stopped) and
+   *   records its `deleteAt`, deletion and sequence, so a late older event is stale;
+   * - a release, at least as recent as the state, starts a stopped organization again and records
+   *   its sequence as the cancellation;
+   * - a final deletion records the terminal fence, whatever the sequence, and keeps the status: the
+   *   tombstone comes only from `organization.deleted.v1` or the tombstone export.
+   *
+   * Nothing applies after the tombstone (`dropped`), nor, but the fence, behind the fence.
+   */
+  public reconcile(reconciliation: OrganizationDeletionReconciliation): {
+    readonly state: OrganizationDeletionState;
+    readonly outcome: OrganizationDeletionOutcome;
+  } {
+    const current = this.snapshot;
+    if (current.status === 'deleted') return { state: this, outcome: 'dropped' };
+    if (reconciliation.kind === 'deleted') {
+      requireSequence(reconciliation.deletionSequence, 0);
+      if (current.terminalFence) return { state: this, outcome: 'stale' };
+      return {
+        state: new OrganizationDeletionState({
+          ...current,
+          terminalFence: true,
+          finalSequence: reconciliation.deletionSequence,
+        }),
+        outcome: 'applied',
+      };
+    }
+    if (current.terminalFence) return { state: this, outcome: 'dropped' };
+    if (reconciliation.kind === 'scheduled') {
+      requireSequence(reconciliation.deletionSequence, 1);
+      if (reconciliation.deletionSequence <= current.appliedSequence) {
+        return { state: this, outcome: 'stale' };
+      }
       return {
         state: new OrganizationDeletionState({
           ...current,
           status: 'pending',
-          appliedSequence: transition.deletionSequence,
-          deletionId: transition.deletionId,
-          organizationName: transition.organizationName,
-          deleteAt: transition.deleteAt,
+          appliedSequence: reconciliation.deletionSequence,
+          deletionId: reconciliation.deletionId,
+          organizationName:
+            current.deletionId === reconciliation.deletionId ? current.organizationName : null,
+          deleteAt: reconciliation.deleteAt,
         }),
         outcome: 'applied',
       };
+    }
+    requireSequence(reconciliation.deletionSequence, 0);
+    if (current.status !== 'pending' || reconciliation.deletionSequence < current.appliedSequence) {
+      return { state: this, outcome: 'stale' };
     }
     return {
       state: new OrganizationDeletionState({
         ...current,
         status: 'active',
-        appliedSequence: transition.deletionSequence,
-        deletionId: transition.deletionId,
-        organizationName:
-          current.deletionId === transition.deletionId ? current.organizationName : null,
+        appliedSequence: reconciliation.deletionSequence,
         deleteAt: null,
       }),
       outcome: 'applied',
     };
   }
 
-  /**
-   * Makes a pending organization active again when its deletion was due before the given instant
-   * (epoch milliseconds): the deletion was neither carried out (no tombstone in a full scan of the
-   * export of organization-service) nor seen cancelled, so its cancellation was missed, and its
-   * reminders and digests must not wait forever (decision of the organization deletion review).
-   * The applied sequence is kept, so any later fact of the organization still applies by it, and
-   * the final deletion still wins.
-   */
-  public expireIfOverdue(deleteBefore: number): {
+  /** The result of an event that changes nothing and sends nothing. */
+  private unchanged(outcome: OrganizationDeletionOutcome): {
     readonly state: OrganizationDeletionState;
-    readonly expired: boolean;
+    readonly outcome: OrganizationDeletionOutcome;
+    readonly emailDue: boolean;
+    readonly organizationName: string | null;
   } {
-    const current = this.snapshot;
-    if (
-      current.status !== 'pending' ||
-      current.deleteAt === null ||
-      current.deleteAt >= deleteBefore
-    ) {
-      return { state: this, expired: false };
-    }
-    return {
-      state: new OrganizationDeletionState({ ...current, status: 'active', deleteAt: null }),
-      expired: true,
-    };
+    return { state: this, outcome, emailDue: false, organizationName: null };
   }
   // #endregion
 }
@@ -144,12 +237,15 @@ function requireSequence(sequence: number | null, minimum: number): void {
 /** Refuses a state whose fields contradict its status. */
 function validate(snapshot: OrganizationDeletionSnapshot): void {
   requireSequence(snapshot.appliedSequence, 0);
+  requireSequence(snapshot.emailedSequence, 0);
+  requireSequence(snapshot.finalSequence, 0);
   const deleted = snapshot.status === 'deleted';
   if (
+    snapshot.emailedSequence > snapshot.appliedSequence ||
+    (!snapshot.terminalFence && snapshot.finalSequence !== null) ||
     deleted !== (snapshot.deletedAt !== null) ||
     (snapshot.status === 'pending') !== (snapshot.deleteAt !== null) ||
     (deleted && snapshot.organizationName !== null) ||
-    (snapshot.status === 'pending' && snapshot.organizationName === null) ||
     (snapshot.organizationName !== null &&
       (snapshot.organizationName.length < 1 || snapshot.organizationName.length > 120))
   ) {
