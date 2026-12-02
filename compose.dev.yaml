@@ -326,6 +326,11 @@ configs:
                   "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__notify-quota-threshold",
                   "$$JS.ACK.EVENTS.notification-service__notify-quota-threshold.>",
 
+                  "$$JS.API.CONSUMER.CREATE.EVENTS.notification-service__notify-quota-threshold-v2.evt.quota.threshold-reached.v2",
+                  "$$JS.API.CONSUMER.INFO.EVENTS.notification-service__notify-quota-threshold-v2",
+                  "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__notify-quota-threshold-v2",
+                  "$$JS.ACK.EVENTS.notification-service__notify-quota-threshold-v2.>",
+
                   "$$JS.API.CONSUMER.CREATE.EVENTS_RESTRICTED.notification-service__request-code-email.restricted.one-time-code.issued.v1",
                   "$$JS.API.CONSUMER.INFO.EVENTS_RESTRICTED.notification-service__request-code-email",
                   "$$JS.API.CONSUMER.MSG.NEXT.EVENTS_RESTRICTED.notification-service__request-code-email",

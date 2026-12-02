@@ -103,6 +103,78 @@ describe('HandlebarsEmailRenderer', () => {
     },
   );
 
+  describe('quota alerts', () => {
+    it('keeps the French seat copy whatever the account language', () => {
+      const email = renderer.renderQuotaAlert({
+        metric: 'seats',
+        thresholdPercent: 80,
+        used: 8,
+        limit: 10,
+        periodStart: null,
+        language: 'en-GB',
+      });
+
+      expect(email.subject).toBe('Limite de sièges proche');
+      expect(email.text).toContain(
+        'Le nombre de sièges utilisés a atteint le seuil de 80 % pour votre organisation (8 sur 10 sièges).',
+      );
+      expect(email.text).toContain(`Gérer les quotas : ${WEB_APP_URL}/org/quotas`);
+    });
+
+    it('names the month and the reset date of the API call allowance in English', () => {
+      const email = renderer.renderQuotaAlert({
+        metric: 'api-calls',
+        thresholdPercent: 80,
+        used: 400_120,
+        limit: 500_000,
+        periodStart: '2026-12-01T00:00:00Z',
+        language: 'en-GB',
+      });
+
+      expect(email.subject).toBe('Monthly API calls almost used up');
+      expect(email.html).toContain('lang="en"');
+      const summary =
+        'Your organization has used 80% of its API calls for December 2026 (400,120 of 500,000). The allowance resets on January 1, 2027.';
+      expect(email.text).toContain(summary);
+      expect(preheaderOf(email.html)).toContain(summary);
+      expect(email.html).toContain(`href="${WEB_APP_URL}/org/quotas"`);
+      expect(email.text).toContain(`Manage quotas : ${WEB_APP_URL}/org/quotas`);
+      expect(email.text).toContain(`Manage notifications : ${WEB_APP_URL}/account/notifications`);
+    });
+
+    it('translates the automation run allowance into French for other account languages', () => {
+      const email = renderer.renderQuotaAlert({
+        metric: 'automation-runs',
+        thresholdPercent: 80,
+        used: 8_000,
+        limit: 10_000,
+        periodStart: '2026-04-01T00:00:00Z',
+        language: 'de-DE',
+      });
+
+      expect(email.subject).toBe('Exécutions d’automatisations du mois presque épuisées');
+      expect(email.html).toContain('lang="fr"');
+      expect(email.text.replace(/\s/gu, ' ')).toContain(
+        'Votre organisation a utilisé 80 % de ses exécutions d’automatisations d’avril 2026 (8 000 sur 10 000). Le quota repart de zéro le 1er mai 2026.',
+      );
+      expect(email.text).toContain(`Gérer les quotas : ${WEB_APP_URL}/org/quotas`);
+    });
+
+    it('renders a monthly allowance without its month rather than failing', () => {
+      const email = renderer.renderQuotaAlert({
+        metric: 'api-calls',
+        thresholdPercent: 80,
+        used: 8,
+        limit: 10,
+        periodStart: null,
+        language: 'en',
+      });
+
+      expect(email.text).toContain('80% of its API calls for this month (8 of 10).');
+      expect(email.text).not.toContain('resets');
+    });
+  });
+
   /**
    * Function render
    *

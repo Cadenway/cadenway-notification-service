@@ -15,12 +15,15 @@ export class SendQuotaAlertEmail {
   // #region Methods
   /** Keeps the job identifier as the SMTP Message-ID across retries. */
   public async execute(input: SendQuotaAlertEmailInput): Promise<void> {
-    const rendered = this.renderer.renderQuotaAlert(
-      input.metric,
-      input.thresholdPercent,
-      input.used,
-      input.limit,
-    );
+    const { metric, thresholdPercent, used, limit, periodStart, language } = input;
+    const rendered = this.renderer.renderQuotaAlert({
+      metric,
+      thresholdPercent,
+      used,
+      limit,
+      periodStart,
+      language,
+    });
     await this.sender.send({
       ...rendered,
       id: `quota-${input.occurrenceId}`,

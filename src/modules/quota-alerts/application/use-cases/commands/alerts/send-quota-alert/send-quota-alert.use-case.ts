@@ -21,11 +21,11 @@ export class SendQuotaAlert {
     signal.throwIfAborted();
     if (!(await this.delivery.isEnabled(userId))) return;
     signal.throwIfAborted();
-    const address = await this.delivery.resolve(userId, signal);
-    if (address === null) return;
+    const recipient = await this.delivery.resolve(userId, signal);
+    if (recipient === null) return;
     if (!(await this.recipients.isEligible(organizationId, userId, signal))) return;
     signal.throwIfAborted();
-    await this.delivery.send(occurrenceId, address, alert);
+    await this.delivery.send(occurrenceId, recipient, alert);
   }
   // #endregion
 }

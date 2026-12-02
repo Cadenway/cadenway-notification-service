@@ -7,6 +7,7 @@ import type { InvitationEmailRenderer } from '../../../application/ports/outboun
 import type { SecurityEmailMessage } from '../../../application/models/security-email/security-email-message.model.js';
 import type { SecurityEmailRenderer } from '../../../application/ports/outbound/templates/security-email/security-email-renderer.port.js';
 import type { ActivityNoticeRenderer } from '../../../application/ports/outbound/templates/activity-notice/activity-notice-renderer.port.js';
+import type { QuotaAlertEmailMessage } from '../../../application/models/quota-alert/quota-alert-email-message.model.js';
 import type { QuotaAlertRenderer } from '../../../application/ports/outbound/templates/quota-alert/quota-alert-renderer.port.js';
 import type { SalesRequestEmailMessage } from '../../../application/models/sales-request/sales-request-email-message.model.js';
 import type { SalesRequestRenderer } from '../../../application/ports/outbound/templates/sales-request/sales-request-renderer.port.js';
@@ -178,6 +179,35 @@ function loadGeneratedTemplates(): unknown {
  */
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null;
+}
+
+/**
+ * Names the UTC calendar month of a monthly allowance and the first day of the next month, when
+ * Billing starts counting again from zero: `December 2026` and `January 1, 2027` in English,
+ * `décembre 2026` and `1er janvier 2027` in French.
+ */
+function quotaPeriod(
+  locale: 'en' | 'fr',
+  start: Date,
+): { readonly month: string; readonly reset: string } {
+  const month = new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const next = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  return {
+    month: month.format(start),
+    reset:
+      locale === 'en'
+        ? new Intl.DateTimeFormat('en', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(next)
+        : `1er ${month.format(next)}`,
+  };
 }
 
 /**
@@ -372,13 +402,31 @@ export class HandlebarsEmailRenderer
     });
   }
 
-  /** Reuses the notice layout for the quota reading and settings link. */
-  public renderQuotaAlert(
-    metric: 'seats' | 'storage',
-    thresholdPercent: number,
-    used: number,
-    limit: number,
-  ): RenderedEmail {
+  /**
+   * Reuses the notice layout for the quota reading and the link to Organization › Quotas. Seats
+   * and storage keep their French copy. The monthly allowances of API calls and automation runs
+   * are written in English, with the French translation for French and other account languages,
+   * as for activity notices: they name the measured UTC month and the first day of the next one,
+   * when the allowance starts again from zero.
+   */
+  public renderQuotaAlert({
+    metric,
+    thresholdPercent,
+    used,
+    limit,
+    periodStart,
+    language,
+  }: QuotaAlertEmailMessage): RenderedEmail {
+    if (metric === 'api-calls' || metric === 'automation-runs') {
+      return this.renderMonthlyQuotaAlert(
+        metric,
+        thresholdPercent,
+        used,
+        limit,
+        periodStart,
+        language,
+      );
+    }
     const format = new Intl.NumberFormat('fr-FR');
     const storage = metric === 'storage';
     const title = storage ? 'Stockage presque plein' : 'Limite de sièges proche';
@@ -433,6 +481,61 @@ export class HandlebarsEmailRenderer
         message.replyTo === null
           ? 'The request carries no address to answer.'
           : `Reply to this e-mail to answer ${message.replyTo}.`,
+    });
+  }
+
+  /**
+   * Renders a monthly allowance alert. A crossing without its month, which the contract does not
+   * allow for these metrics, still renders, without the month and the reset date.
+   */
+  private renderMonthlyQuotaAlert(
+    metric: 'api-calls' | 'automation-runs',
+    thresholdPercent: number,
+    used: number,
+    limit: number,
+    periodStart: string | null,
+    language: string,
+  ): RenderedEmail {
+    const locale = language.toLowerCase().split('-', 1)[0] === 'en' ? 'en' : 'fr';
+    const number = new Intl.NumberFormat(locale);
+    const start = periodStart === null ? null : new Date(periodStart);
+    const period =
+      start === null || Number.isNaN(start.getTime()) ? null : quotaPeriod(locale, start);
+    const percent = number.format(thresholdPercent);
+    const usage = `${number.format(used)} ${locale === 'en' ? 'of' : 'sur'} ${number.format(limit)}`;
+    const wording =
+      locale === 'en'
+        ? {
+            title:
+              metric === 'api-calls'
+                ? 'Monthly API calls almost used up'
+                : 'Monthly automation runs almost used up',
+            preview: `Your organization has used ${percent}% of its ${
+              metric === 'api-calls' ? 'API calls' : 'automation runs'
+            } for ${period?.month ?? 'this month'} (${usage}).${
+              period === null ? '' : ` The allowance resets on ${period.reset}.`
+            }`,
+            openLabel: 'Manage quotas',
+            preferencesLabel: 'Manage notifications',
+          }
+        : {
+            title:
+              metric === 'api-calls'
+                ? 'Appels d’API du mois presque épuisés'
+                : 'Exécutions d’automatisations du mois presque épuisées',
+            preview: `Votre organisation a utilisé ${percent} % de ses ${
+              metric === 'api-calls' ? 'appels d’API' : 'exécutions d’automatisations'
+            } ${period === null ? 'ce mois-ci' : `${/^[aeiou]/u.test(period.month) ? 'd’' : 'de '}${period.month}`} (${usage}).${
+              period === null ? '' : ` Le quota repart de zéro le ${period.reset}.`
+            }`,
+            openLabel: 'Gérer les quotas',
+            preferencesLabel: 'Gérer mes notifications',
+          };
+    return this.render('activity-notice', {
+      ...wording,
+      language: locale,
+      appUrl: `${this.webAppUrl}/org/quotas`,
+      preferencesUrl: `${this.webAppUrl}/account/notifications`,
     });
   }
 

@@ -40,6 +40,7 @@ describe('appConfigSchema', () => {
       INTERNAL_TOKEN_AUDIENCE: 'notification-service',
       INTERNAL_TOKEN_PRIVATE_JWK: notificationKey,
       IDENTITY_SERVICE_URL: 'http://identity-service:3010',
+      QUOTA_ALERTS_V2_ENABLED: false,
       INTERNAL_TOKEN_TRUSTED_ISSUERS: {
         'api-gateway': [
           {
@@ -78,6 +79,7 @@ describe('appConfigSchema', () => {
     expect(dormant.SMTP_ALLOW_INSECURE_LOCAL).toBe(true);
     expect(dormant.INTERNAL_TOKEN_PRIVATE_JWK).toBeUndefined();
     expect(dormant.SALES_CONTACT_EMAIL).toBeUndefined();
+    expect(dormant.QUOTA_ALERTS_V2_ENABLED).toBe(false);
     expect(() => loadConfig(migrationConfigSchema, example)).not.toThrow();
   });
 
@@ -92,6 +94,20 @@ describe('appConfigSchema', () => {
     expect(() =>
       loadConfig(appConfigSchema, { ...complete, SALES_CONTACT_EMAIL: 'sales team' }),
     ).toThrow(/SALES_CONTACT_EMAIL/u);
+  });
+
+  it('keeps the v2 quota alerts off unless explicitly enabled, and refuses another value', () => {
+    expect(
+      loadConfig(appConfigSchema, { ...complete, QUOTA_ALERTS_V2_ENABLED: '' })
+        .QUOTA_ALERTS_V2_ENABLED,
+    ).toBe(false);
+    expect(
+      loadConfig(appConfigSchema, { ...complete, QUOTA_ALERTS_V2_ENABLED: 'true' })
+        .QUOTA_ALERTS_V2_ENABLED,
+    ).toBe(true);
+    expect(() =>
+      loadConfig(appConfigSchema, { ...complete, QUOTA_ALERTS_V2_ENABLED: 'yes' }),
+    ).toThrow(/QUOTA_ALERTS_V2_ENABLED/u);
   });
 
   it('allows plaintext Mailpit only with an explicit local development exception', () => {

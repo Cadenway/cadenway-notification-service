@@ -16,7 +16,7 @@ Everything that tells someone something: in the app, by email or on mobile.
 
 **Events emitted**: `notification.created`, `reminder.due`.
 
-**Events consumed**: `one-time-code.issued.v1` (sign-up, sign-in and address-change codes, restricted), `password-reset-link.issued.v1` (reset link, restricted), `user.password-changed.v1`, `user.email-changed.v1`, `session.opened-on-new-device.v1`, `user.deletion-scheduled.v1`, `user.deletion-cancelled.v1` and `user.two-step-verification-changed.v1` (security emails), and `invitation.issued.v1` (invitation email). Planned by the contracts: `user.signed-up.v1`, `user.profile-updated.v1`, `user.email-changed.v1` and `user.deleted.v1` (profile projection). The task, mention, approval and quota emails wait for events that no contract defines yet.
+**Events consumed**: `one-time-code.issued.v1` (sign-up, sign-in and address-change codes, restricted), `password-reset-link.issued.v1` (reset link, restricted), `user.password-changed.v1`, `user.email-changed.v1`, `session.opened-on-new-device.v1`, `user.deletion-scheduled.v1`, `user.deletion-cancelled.v1` and `user.two-step-verification-changed.v1` (security emails), `invitation.issued.v1` (invitation email), and `quota.threshold-reached.v1` with, when `QUOTA_ALERTS_V2_ENABLED` is set, `quota.threshold-reached.v2` (quota alerts). Planned by the contracts: `user.signed-up.v1`, `user.profile-updated.v1`, `user.email-changed.v1` and `user.deleted.v1` (profile projection). The task, mention and approval emails wait for events that no contract defines yet.
 
 **External systems**: Email provider, mobile push.
 

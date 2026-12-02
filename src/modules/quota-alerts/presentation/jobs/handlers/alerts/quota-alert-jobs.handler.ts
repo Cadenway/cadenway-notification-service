@@ -1,16 +1,26 @@
-import { quotaThresholdReachedV1Schema } from '@cadenway/contracts/events/billing-service';
+import { quotaThresholdReachedV2Schema } from '@cadenway/contracts/events/billing-service';
 import { runWithOrganizationContext } from '@cadenway/nest-common';
 import type { Job, JobsService } from '@cadenway/nest-jobs';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 import { z } from 'zod';
 
+import { QUOTA_ALERT_METRICS } from '../../../../application/models/alerts/quota-alert-metric.model.js';
 import type { PlanQuotaAlertPage } from '../../../../application/use-cases/commands/alerts/plan-quota-alert-page/plan-quota-alert-page.use-case.js';
 import type { SendQuotaAlert } from '../../../../application/use-cases/commands/alerts/send-quota-alert/send-quota-alert.use-case.js';
 import type { SendQuotaInboxAlert } from '../../../../application/use-cases/commands/alerts/send-quota-inbox-alert/send-quota-inbox-alert.use-case.js';
 
-const alert = quotaThresholdReachedV1Schema
-  .pick({ metric: true, thresholdPercent: true, used: true, limit: true })
-  .extend({ eventId: z.uuid() });
+/**
+ * The alert of a job. A job staged by an earlier release carries neither `version` nor
+ * `periodStart`: it reads as a stock crossing keyed by its event.
+ */
+const alert = quotaThresholdReachedV2Schema
+  .pick({ thresholdPercent: true, used: true, limit: true })
+  .extend({
+    eventId: z.uuid(),
+    metric: z.enum(QUOTA_ALERT_METRICS),
+    version: quotaThresholdReachedV2Schema.shape.version.nullable().default(null),
+    periodStart: quotaThresholdReachedV2Schema.shape.periodStart.default(null),
+  });
 const payload = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('page'),

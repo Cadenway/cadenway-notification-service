@@ -7,7 +7,11 @@ import type { OnApplicationBootstrap } from '@nestjs/common';
 
 import type { RequestQuotaAlert } from '../../../../application/use-cases/commands/alerts/request-quota-alert/request-quota-alert.use-case.js';
 
-/** Persists a quota threshold alert after the installed Billing fact is validated. */
+/**
+ * Persists a seat or storage threshold alert from `quota.threshold-reached.v1` after the installed
+ * Billing fact is validated. It keeps running beside the v2 consumer: both stage the crossing under
+ * the same organization, metric and version, so the twins of one crossing alert once.
+ */
 export class QuotaThresholdReachedHandler implements OnApplicationBootstrap {
   // #region Constructor
   /** Binds the tenant-aware kit consumer to the initial quota command. */
@@ -36,6 +40,8 @@ export class QuotaThresholdReachedHandler implements OnApplicationBootstrap {
             thresholdPercent: event.thresholdPercent,
             used: event.used,
             limit: event.limit,
+            version: event.version,
+            periodStart: null,
           },
         });
         signal.throwIfAborted();

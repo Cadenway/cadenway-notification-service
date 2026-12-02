@@ -13,8 +13,12 @@ const input: SendQuotaAlertInput = {
     thresholdPercent: 80,
     used: 1_600_000_000,
     limit: 2_000_000_000,
+    version: 2,
+    periodStart: null,
   },
 };
+
+const current = { address: 'camille.martin@ateliernord.fr', language: 'fr' };
 
 /** Binds lightweight copies of each owner port for one delivery scenario. */
 function setup() {
@@ -24,7 +28,7 @@ function setup() {
   };
   const delivery = {
     isEnabled: vi.fn().mockResolvedValue(true),
-    resolve: vi.fn().mockResolvedValue('current@example.test'),
+    resolve: vi.fn().mockResolvedValue(current),
     send: vi.fn().mockResolvedValue(undefined),
   };
   const controller = new AbortController();
@@ -49,11 +53,7 @@ describe('SendQuotaAlert', () => {
     expect(delivery.resolve).toHaveBeenCalledBefore(recipients.isEligible);
     expect(recipients.isEligible).toHaveBeenCalledWith(input.organizationId, input.userId, signal);
     expect(recipients.isEligible).toHaveBeenCalledBefore(delivery.send);
-    expect(delivery.send).toHaveBeenCalledWith(
-      input.occurrenceId,
-      'current@example.test',
-      input.alert,
-    );
+    expect(delivery.send).toHaveBeenCalledWith(input.occurrenceId, current, input.alert);
   });
 
   it('skips an account that disabled quota email or whose verified address is gone', async () => {
@@ -71,7 +71,7 @@ describe('SendQuotaAlert', () => {
     const { delivery, recipients, execute } = setup();
     const unavailable = new Error('unavailable authority');
     recipients.isEligible.mockRejectedValueOnce(unavailable).mockResolvedValueOnce(false);
-    delivery.resolve.mockResolvedValueOnce('stale@example.test');
+    delivery.resolve.mockResolvedValueOnce({ address: 'stale@example.test', language: 'fr' });
     await expect(execute()).rejects.toBe(unavailable);
     await execute();
     expect(delivery.resolve).toHaveBeenCalledTimes(2);

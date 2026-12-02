@@ -17,11 +17,15 @@ import { SendQuotaInboxAlert } from '../../../../application/use-cases/commands/
 import { createOrganizationQuotaRecipients } from '../../../../infrastructure/adapters/organization/alerts/organization-quota-recipients.adapter.js';
 import { JobsQuotaAlertQueue } from '../../../../infrastructure/jobs/pg-boss/alerts/jobs-quota-alert-queue.adapter.js';
 import { QuotaAlertJobsHandler } from '../../../../presentation/jobs/handlers/alerts/quota-alert-jobs.handler.js';
+import { QuotaThresholdReachedV2Handler } from '../../../../presentation/messaging/handlers/billing/quota-threshold-reached-v2.handler.js';
 import { QuotaThresholdReachedHandler } from '../../../../presentation/messaging/handlers/billing/quota-threshold-reached.handler.js';
 
 const QUOTA_ALERT_RUNTIME = Symbol('QUOTA_ALERT_RUNTIME');
 
-/** Enables quota delivery when both sources of current authority are configured. */
+/**
+ * Enables quota delivery when both sources of current authority are configured, with the
+ * `quota.threshold-reached.v2` consumer beside the v1 one when `QUOTA_ALERTS_V2_ENABLED` is set.
+ */
 export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap | null> = {
   provide: QUOTA_ALERT_RUNTIME,
   inject: [
@@ -61,10 +65,25 @@ export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap |
           const { channels } = await preferences.execute(scope, userId);
           return channels.billing.email;
         }),
-      resolve: async (userId, signal) =>
-        (await profiles.findCurrent(userId, signal))?.email ?? null,
-      send: (occurrenceId, address, { metric, thresholdPercent, used, limit }) =>
-        email.execute({ occurrenceId, address, metric, thresholdPercent, used, limit }),
+      resolve: async (userId, signal) => {
+        const profile = await profiles.findCurrent(userId, signal);
+        return profile === null ? null : { address: profile.email, language: profile.language };
+      },
+      send: (
+        occurrenceId,
+        { address, language },
+        { metric, thresholdPercent, used, limit, periodStart },
+      ) =>
+        email.execute({
+          occurrenceId,
+          address,
+          language,
+          metric,
+          thresholdPercent,
+          used,
+          limit,
+          periodStart,
+        }),
     });
     const worker = new QuotaAlertJobsHandler(
       jobs,
@@ -73,12 +92,20 @@ export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap |
       new SendQuotaInboxAlert(recipients, (input) => inbox.execute(input)),
       QUOTA_ALERT_QUEUE,
     );
-    const handler = new QuotaThresholdReachedHandler(consumers, new RequestQuotaAlert(queue));
+    const request = new RequestQuotaAlert(queue);
+    // v1 keeps running when v2 is enabled: Billing still publishes seat and storage crossings in v1,
+    // and both consumers stage a crossing under one key, so the twins of a crossing alert once.
+    const handlers: readonly OnApplicationBootstrap[] = [
+      new QuotaThresholdReachedHandler(consumers, request),
+      ...(config.QUOTA_ALERTS_V2_ENABLED
+        ? [new QuotaThresholdReachedV2Handler(consumers, request)]
+        : []),
+    ];
 
     return {
       async onApplicationBootstrap() {
         await worker.onApplicationBootstrap();
-        await handler.onApplicationBootstrap();
+        for (const handler of handlers) await handler.onApplicationBootstrap();
       },
     };
   },
