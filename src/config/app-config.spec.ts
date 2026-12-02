@@ -42,6 +42,7 @@ describe('appConfigSchema', () => {
       IDENTITY_SERVICE_URL: 'http://identity-service:3010',
       QUOTA_ALERTS_V2_ENABLED: false,
       NOTIFICATION_ORGANIZATION_DELETION_ENABLED: false,
+      SIGN_IN_PROVIDER_EMAILS_ENABLED: false,
       INTERNAL_TOKEN_TRUSTED_ISSUERS: {
         'api-gateway': [
           {
@@ -81,6 +82,7 @@ describe('appConfigSchema', () => {
     expect(dormant.INTERNAL_TOKEN_PRIVATE_JWK).toBeUndefined();
     expect(dormant.SALES_CONTACT_EMAIL).toBeUndefined();
     expect(dormant.QUOTA_ALERTS_V2_ENABLED).toBe(false);
+    expect(dormant.SIGN_IN_PROVIDER_EMAILS_ENABLED).toBe(false);
     expect(() => loadConfig(migrationConfigSchema, example)).not.toThrow();
   });
 
@@ -128,6 +130,20 @@ describe('appConfigSchema', () => {
     expect(() =>
       loadConfig(appConfigSchema, { ...complete, QUOTA_ALERTS_V2_ENABLED: 'yes' }),
     ).toThrow(/QUOTA_ALERTS_V2_ENABLED/u);
+  });
+
+  it('keeps the sign-in provider e-mails off unless explicitly enabled, and refuses another value', () => {
+    expect(
+      loadConfig(appConfigSchema, { ...complete, SIGN_IN_PROVIDER_EMAILS_ENABLED: '' })
+        .SIGN_IN_PROVIDER_EMAILS_ENABLED,
+    ).toBe(false);
+    expect(
+      loadConfig(appConfigSchema, { ...complete, SIGN_IN_PROVIDER_EMAILS_ENABLED: 'true' })
+        .SIGN_IN_PROVIDER_EMAILS_ENABLED,
+    ).toBe(true);
+    expect(() =>
+      loadConfig(appConfigSchema, { ...complete, SIGN_IN_PROVIDER_EMAILS_ENABLED: 'yes' }),
+    ).toThrow(/SIGN_IN_PROVIDER_EMAILS_ENABLED/u);
   });
 
   it('allows plaintext Mailpit only with an explicit local development exception', () => {

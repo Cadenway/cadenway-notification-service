@@ -781,7 +781,30 @@ describe('HandlebarsEmailRenderer', () => {
         securityKeyName: 'YubiKey 5C NFC',
         client: firefoxOnWindows,
       },
+      'sign-in-provider-linked': {
+        template: 'sign-in-provider-linked',
+        provider: 'github',
+        accountLabel: '@cmartin',
+        client: firefoxOnWindows,
+      },
+      'sign-in-provider-unlinked': {
+        template: 'sign-in-provider-unlinked',
+        provider: 'google',
+        accountLabel: 'camille.martin@ateliernord.fr',
+        client: firefoxOnWindows,
+      },
     };
+
+    /**
+     * Constant PROVIDER_TEMPLATES
+     *
+     * @description
+     * The e-mails of the links of the sign-in providers.
+     *
+     * @type {readonly ('sign-in-provider-linked' | 'sign-in-provider-unlinked')[]}
+     */
+    const PROVIDER_TEMPLATES: readonly ('sign-in-provider-linked' | 'sign-in-provider-unlinked')[] =
+      ['sign-in-provider-linked', 'sign-in-provider-unlinked'];
 
     /**
      * Constant FOOTER
@@ -849,6 +872,7 @@ describe('HandlebarsEmailRenderer', () => {
       'deletion-scheduled',
       'deletion-cancelled',
       ...TWO_STEP_TEMPLATES,
+      ...PROVIDER_TEMPLATES,
     ])('%s', (template) => {
       it('leaves no variable unrendered', () => {
         const email: RenderedEmail = secure(DETAILS[template]);
@@ -1420,6 +1444,153 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
+    describe('Fournisseur de connexion associé', () => {
+      it('names the provider and its account, and what to do if it was not the person', () => {
+        const email: RenderedEmail = secure(DETAILS['sign-in-provider-linked']);
+
+        expect(email.subject).toBe('GitHub a été associé à votre compte Cadenway');
+        expect(preheaderOf(email.html)).toBe(
+          'Il pourra désormais servir à vous connecter. Ce n’était pas vous ? Agissez vite.',
+        );
+        expect(email.html).toContain('<strong>@cmartin</strong>');
+        expect(visibleTextOf(email.html)).toContain(
+          'Le compte GitHub @cmartin vient d’être associé à votre compte Cadenway : il pourra désormais servir à vous connecter.',
+        );
+        expect(email.text).toBe(
+          [
+            'FOURNISSEUR DE CONNEXION ASSOCIÉ',
+            '',
+            'Le compte GitHub @cmartin vient d’être associé à votre compte Cadenway : il pourra désormais servir à vous connecter.',
+            '',
+            'Appareil : Firefox sur Windows',
+            'Adresse IP : 192.0.2.14',
+            'Date : 9 novembre 2026 à 14:10 (heure de Paris)',
+            '',
+            '---',
+            '',
+            'Ce n’était pas vous ? Quelqu’un a peut-être accès à votre compte. Si vous êtes encore connecté, dissociez ce compte, changez votre mot de passe et vérifiez vos sessions, puis prévenez l’administrateur de votre organisation.',
+            '',
+            `Gérer les fournisseurs de connexion : ${WEB_APP_URL}/account/security`,
+            '',
+            ...FOOTER,
+          ].join('\n'),
+        );
+      });
+    });
+
+    describe('Fournisseur de connexion dissocié', () => {
+      it('names the provider and its account, and what to do if it was not the person', () => {
+        const email: RenderedEmail = secure(DETAILS['sign-in-provider-unlinked']);
+
+        expect(email.subject).toBe('Google a été dissocié de votre compte Cadenway');
+        expect(preheaderOf(email.html)).toBe(
+          'Il ne servira plus à vous connecter. Ce n’était pas vous ? Agissez vite.',
+        );
+        expect(email.text).toBe(
+          [
+            'FOURNISSEUR DE CONNEXION DISSOCIÉ',
+            '',
+            'Le compte Google camille.martin@ateliernord.fr vient d’être dissocié de votre compte Cadenway : il ne servira plus à vous connecter.',
+            '',
+            'Appareil : Firefox sur Windows',
+            'Adresse IP : 192.0.2.14',
+            'Date : 9 novembre 2026 à 14:10 (heure de Paris)',
+            '',
+            '---',
+            '',
+            'Ce n’était pas vous ? Quelqu’un a peut-être accès à votre compte. Si vous êtes encore connecté, changez votre mot de passe et vérifiez vos sessions, puis prévenez l’administrateur de votre organisation.',
+            '',
+            `Gérer les fournisseurs de connexion : ${WEB_APP_URL}/account/security`,
+            '',
+            ...FOOTER,
+          ].join('\n'),
+        );
+      });
+    });
+
+    describe.each(PROVIDER_TEMPLATES)('%s', (template) => {
+      const verb: string = template === 'sign-in-provider-linked' ? 'associé à' : 'dissocié de';
+
+      it('escapes the account label in the HTML part only, and keeps it out of the subject', () => {
+        const email: RenderedEmail = secure({
+          template,
+          provider: 'gitlab',
+          accountLabel: '<img src=x onerror=alert(1)> & "Co"',
+          client: firefoxOnWindows,
+        });
+
+        expect(email.html).not.toContain('<img src=x');
+        expect(email.html).toContain(
+          '<strong>&lt;img src&#x3D;x onerror&#x3D;alert(1)&gt; &amp; &quot;Co&quot;</strong>',
+        );
+        expect(email.text).toContain(
+          `Le compte GitLab <img src=x onerror=alert(1)> & "Co" vient d’être ${verb} votre compte`,
+        );
+        expect(email.subject).not.toContain('img');
+      });
+
+      it('names no provider account when the event held no showable label', () => {
+        const email: RenderedEmail = secure({
+          template,
+          provider: 'microsoft',
+          accountLabel: null,
+          client: firefoxOnWindows,
+        });
+
+        expect(email.text).toContain(
+          `\n\nUn compte Microsoft vient d’être ${verb} votre compte Cadenway`,
+        );
+        expect(email.html).not.toContain('<strong></strong>');
+        expect(visibleTextOf(email.html)).toContain(
+          `Un compte Microsoft vient d’être ${verb} votre compte Cadenway`,
+        );
+      });
+
+      it('names a provider it does not know generically, in the subject and the body', () => {
+        const named: RenderedEmail = secure({
+          template,
+          provider: null,
+          accountLabel: '@cmartin',
+          client: firefoxOnWindows,
+        });
+        const unnamed: RenderedEmail = secure({
+          template,
+          provider: null,
+          accountLabel: null,
+          client: firefoxOnWindows,
+        });
+
+        expect(named.subject).toBe(`Un fournisseur de connexion a été ${verb} votre compte`);
+        expect(named.subject.length).toBeLessThanOrEqual(60);
+        expect(named.text).toContain(
+          `\n\nLe compte @cmartin d’un fournisseur de connexion vient d’être ${verb} votre compte Cadenway`,
+        );
+        expect(visibleTextOf(unnamed.html)).toContain(
+          `Un compte d’un fournisseur de connexion vient d’être ${verb} votre compte Cadenway`,
+        );
+        expect(unnamed.text).toContain(
+          `\n\nUn compte d’un fournisseur de connexion vient d’être ${verb} votre compte Cadenway`,
+        );
+      });
+
+      it('links to the security page of the account, and nowhere else', () => {
+        const email: RenderedEmail = secure(DETAILS[template]);
+
+        expect([...email.html.matchAll(/href="([^"]+)"/gu)].map((match) => match[1])).toEqual([
+          `${WEB_APP_URL}/account/security`,
+        ]);
+      });
+
+      it('dates the change in the time zone of the account, and in Paris when the zone is unknown', () => {
+        expect(secure(DETAILS[template], { timeZone: 'America/New_York' }).text).toContain(
+          'Date : 9 novembre 2026 à 08:10 (UTC−5)',
+        );
+        expect(secure(DETAILS[template], { timeZone: 'Mars/Olympus' }).text).toContain(
+          'Date : 9 novembre 2026 à 14:10 (heure de Paris)',
+        );
+      });
+    });
+
     it.each(TWO_STEP_TEMPLATES)(
       'links %s to the two-step verification of the account, and nowhere else',
       (template) => {
@@ -1567,6 +1738,7 @@ describe('HandlebarsEmailRenderer', () => {
         'deletion-scheduled',
         'deletion-cancelled',
         ...TWO_STEP_TEMPLATES,
+        ...PROVIDER_TEMPLATES,
       ])('%s', (template) => {
         it('is written in English with the frame of the security e-mails, within the lengths', () => {
           const email: RenderedEmail = secureInEnglish(DETAILS[template]);
@@ -1730,6 +1902,97 @@ describe('HandlebarsEmailRenderer', () => {
         ).toContain(
           '\n\nA security key was just removed from your account: it can no longer be used to sign in.',
         );
+      });
+
+      it('writes the link of a sign-in provider with its account and the rows', () => {
+        const email: RenderedEmail = secureInEnglish(DETAILS['sign-in-provider-linked'], {
+          timeZone: 'America/New_York',
+        });
+
+        expect(email.subject).toBe('GitHub was linked to your Cadenway account');
+        expect(preheaderOf(email.html)).toBe(
+          'It can be used to sign in from now on. Wasn’t this you? Act quickly.',
+        );
+        expect(email.html).toContain('<strong>@cmartin</strong>');
+        expect(email.text).toBe(
+          [
+            'SIGN-IN PROVIDER LINKED',
+            '',
+            'The GitHub account @cmartin was just linked to your Cadenway account: from now on, it can be used to sign in.',
+            '',
+            'Device: Firefox on Windows',
+            'IP address: 192.0.2.14',
+            'Date: November 9, 2026 at 8:10 AM (UTC−5)',
+            '',
+            '---',
+            '',
+            'Wasn’t this you? Someone may have access to your account. If you are still signed in, unlink this account, change your password and check your sessions, then let the administrator of your organization know.',
+            '',
+            `Manage sign-in providers: ${WEB_APP_URL}/account/security`,
+            '',
+            ...ENGLISH_FOOTER,
+          ].join('\n'),
+        );
+      });
+
+      it('writes the removal of a sign-in provider with its account and the rows', () => {
+        const email: RenderedEmail = secureInEnglish(DETAILS['sign-in-provider-unlinked']);
+
+        expect(email.subject).toBe('Google was unlinked from your Cadenway account');
+        expect(preheaderOf(email.html)).toBe(
+          'It can no longer be used to sign in. Wasn’t this you? Act quickly.',
+        );
+        expect(email.text).toBe(
+          [
+            'SIGN-IN PROVIDER UNLINKED',
+            '',
+            'The Google account camille.martin@ateliernord.fr was just unlinked from your Cadenway account: it can no longer be used to sign in.',
+            '',
+            'Device: Firefox on Windows',
+            'IP address: 192.0.2.14',
+            'Date: November 9, 2026 at 2:10 PM (Paris time)',
+            '',
+            '---',
+            '',
+            'Wasn’t this you? Someone may have access to your account. If you are still signed in, change your password and check your sessions, then let the administrator of your organization know.',
+            '',
+            `Manage sign-in providers: ${WEB_APP_URL}/account/security`,
+            '',
+            ...ENGLISH_FOOTER,
+          ].join('\n'),
+        );
+      });
+
+      it('names a sign-in provider it does not know generically, and no account without a label', () => {
+        const linked: RenderedEmail = secureInEnglish({
+          template: 'sign-in-provider-linked',
+          provider: null,
+          accountLabel: null,
+          client: firefoxOnWindows,
+        });
+        const unlinked: RenderedEmail = secureInEnglish({
+          template: 'sign-in-provider-unlinked',
+          provider: 'gitlab',
+          accountLabel: null,
+          client: firefoxOnWindows,
+        });
+
+        expect(linked.subject).toBe('A sign-in provider was linked to your Cadenway account');
+        expect(linked.text).toContain(
+          '\n\nA sign-in provider account was just linked to your Cadenway account',
+        );
+        expect(unlinked.subject).toBe('GitLab was unlinked from your Cadenway account');
+        expect(unlinked.text).toContain(
+          '\n\nA GitLab account was just unlinked from your Cadenway account',
+        );
+        expect(
+          secureInEnglish({
+            template: 'sign-in-provider-unlinked',
+            provider: null,
+            accountLabel: '@cmartin',
+            client: firefoxOnWindows,
+          }).subject,
+        ).toBe('A sign-in provider was unlinked from your Cadenway account');
       });
 
       it('says the address is unknown when the event held no showable one', () => {

@@ -66,7 +66,7 @@ export default pgTable(
       .where(sql`${table.status} = 'queued'`),
     check(
       'security_email_deliveries_template_check',
-      sql`(${table.template} is null) = (${table.skipReason} is not distinct from 'change-not-supported') and (${table.template} is null or ${table.template} in ('password-reset', 'password-changed', 'email-changed', 'new-device', 'deletion-scheduled', 'deletion-cancelled', 'two-step-enabled', 'two-step-disabled', 'authenticator-app-replaced', 'backup-codes-regenerated', 'security-key-added', 'security-key-removed'))`,
+      sql`(${table.template} is null) = (${table.skipReason} is not distinct from 'change-not-supported') and (${table.template} is null or ${table.template} in ('password-reset', 'password-changed', 'email-changed', 'new-device', 'deletion-scheduled', 'deletion-cancelled', 'two-step-enabled', 'two-step-disabled', 'authenticator-app-replaced', 'backup-codes-regenerated', 'security-key-added', 'security-key-removed', 'sign-in-provider-linked', 'sign-in-provider-unlinked'))`,
     ),
     check(
       'security_email_deliveries_status_check',

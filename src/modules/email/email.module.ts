@@ -1,5 +1,8 @@
+import { CONFIG } from '@cadenway/nest-common';
 import { TenantTransactionRunner } from '@cadenway/nest-common/database';
+import { EventConsumers } from '@cadenway/nest-messaging';
 import { Module } from '@nestjs/common';
+import type { AppConfig } from '../../config/app-config.js';
 import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
 import { ReadOrganizationStatus } from '../organization-lifecycle/public/deletion/read-organization-status.js';
 import { ReadOrganizationActivity } from './application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
@@ -29,6 +32,8 @@ import { expireInvitationEmailsProvider } from './composition/providers/use-case
 import { sendInvitationEmailHandlerProvider } from './composition/providers/adapters/invitation-email/send-invitation-email-handler.provider.js';
 import { expireInvitationEmailsHandlerProvider } from './composition/providers/adapters/invitation-email/expire-invitation-emails-handler.provider.js';
 import { AccountSecurityEventsHandler } from './presentation/messaging/handlers/identity/account-security-events.handler.js';
+import { SignInProviderEventsHandler } from './presentation/messaging/handlers/identity/sign-in-provider-events.handler.js';
+import { RequestSecurityEmail } from './application/use-cases/commands/security-email/request-security-email/request-security-email.use-case.js';
 import { securityEmailUnitOfWorkProvider } from './composition/providers/adapters/security-email/security-email-unit-of-work.provider.js';
 import { securityEmailDeliveriesProvider } from './composition/providers/adapters/security-email/security-email-deliveries.provider.js';
 import { securityEmailQueueProvider } from './composition/providers/adapters/security-email/security-email-queue.provider.js';
@@ -67,7 +72,8 @@ import { SendSiteContactEmail } from './application/use-cases/commands/site-cont
  * - the security e-mails of the account events of identity-service (reset link, password changed,
  *   address changed, new sign-in, deletion scheduled or cancelled): one consumer per event, the
  *   reset link read from `EVENTS_RESTRICTED` and the others from `EVENTS`, the same path in system
- *   transactions, with their own send log, job and sweep.
+ *   transactions, with their own send log, job and sweep; with `SIGN_IN_PROVIDER_EMAILS_ENABLED`,
+ *   the links of the sign-in providers made or removed follow the same path.
  *
  * See its `MODULE.md`. It relies on the global modules of `AppModule`: `CONFIG`, `DatabaseModule`
  * (tenant and system transaction runners), `MessagingModule` and `OutboxModule` (consumers and
@@ -124,6 +130,20 @@ import { SendSiteContactEmail } from './application/use-cases/commands/site-cont
     sendSecurityEmailProvider,
     expireSecurityEmailsProvider,
     AccountSecurityEventsHandler,
+    {
+      provide: SignInProviderEventsHandler,
+      inject: [EventConsumers, RequestSecurityEmail, CONFIG],
+      useFactory: (
+        consumers: EventConsumers,
+        requestSecurityEmail: RequestSecurityEmail,
+        config: AppConfig,
+      ): SignInProviderEventsHandler =>
+        new SignInProviderEventsHandler(
+          consumers,
+          requestSecurityEmail,
+          config.SIGN_IN_PROVIDER_EMAILS_ENABLED,
+        ),
+    },
     sendSecurityEmailHandlerProvider,
     expireSecurityEmailsHandlerProvider,
     sendActivityNoticeProvider,

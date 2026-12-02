@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Sends the e-mails of the service. In this version, twenty e-mails, from the Emails artboard of the
+Sends the e-mails of the service. In this version, twenty-two e-mails, from the Emails artboard of the
 mockup or new copy in its style, plus a notice for organization quotas. Every e-mail to a person is in
 English, or in French when its language tag is French (`fr`, `fr-*`); the French names below are
 those of the mockup:
@@ -17,6 +17,9 @@ those of the mockup:
 - the security e-mails of the changes of the two-step verification of an account: "Vérification en
   deux étapes activée" and, as new copy, its deactivation, a replaced authenticator app,
   regenerated backup codes, and a security key added or removed;
+- the security e-mails of a sign-in provider linked to or unlinked from an account (new copy,
+  `sign-in-provider-linked` and `sign-in-provider-unlinked`), when `SIGN_IN_PROVIDER_EMAILS_ENABLED`
+  is set;
 - a generic activity notice, with an authorized count and no private task content;
 - a quota notice for the current administrators of an organization when usage reaches its threshold
   (new copy, `quota-alert`), in English, or in French for a French account, with a short preheader of
@@ -63,20 +66,22 @@ invitation deliveries of an organization deleted for good, their pending content
 
 ## Owned tables
 
-| Table                         | Holds                                                                                                                                                                                                                                                   | Organization scoping                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `code_email_deliveries`       | The send log: one row per `one-time-code.issued.v1` event (unique `event_id`), with the code, account and event ids, purpose, validity, status, `sent_at`                                                                                               | None: an account has no organization. Policy forced: system transactions only                     |
-| `pending_code_emails`         | The code, the address and the cleaned name of a `queued` delivery, deleted when it is settled                                                                                                                                                           | None. Policy forced: system transactions only                                                     |
-| `invitation_email_deliveries` | The send log: one row per `invitation.issued.v1` event (unique `(organization_id, event_id)`), with the event and invitation ids, version, proposed role, language, validity, status, `sent_at`                                                         | `organization_id` of the event, first in its tenant index; organization policy of the kit, forced |
-| `pending_invitation_emails`   | The invited address, the cleaned names of the inviter and of the organization and the member count of a `queued` delivery, deleted when it is settled                                                                                                   | `organization_id` of its delivery; organization policy of the kit, forced                         |
-| `security_email_deliveries`   | The send log: one row per account event (unique `event_id`), with the event and account ids, template (none for a change this version has no e-mail for), language, send window (`occurred_at`, `send_before`), status, `sent_at`                       | None: an account has no organization. Policy forced: system transactions only                     |
-| `pending_security_emails`     | The address, the cleaned name and the time zone of a `queued` delivery, its `details` (device, IP address, new address, deletion date, backup codes left, name of a security key) and, for a reset e-mail only, its `token`; deleted when it is settled | None. Policy forced: system transactions only                                                     |
+| Table                         | Holds                                                                                                                                                                                                                                                                                             | Organization scoping                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `code_email_deliveries`       | The send log: one row per `one-time-code.issued.v1` event (unique `event_id`), with the code, account and event ids, purpose, validity, status, `sent_at`                                                                                                                                         | None: an account has no organization. Policy forced: system transactions only                     |
+| `pending_code_emails`         | The code, the address and the cleaned name of a `queued` delivery, deleted when it is settled                                                                                                                                                                                                     | None. Policy forced: system transactions only                                                     |
+| `invitation_email_deliveries` | The send log: one row per `invitation.issued.v1` event (unique `(organization_id, event_id)`), with the event and invitation ids, version, proposed role, language, validity, status, `sent_at`                                                                                                   | `organization_id` of the event, first in its tenant index; organization policy of the kit, forced |
+| `pending_invitation_emails`   | The invited address, the cleaned names of the inviter and of the organization and the member count of a `queued` delivery, deleted when it is settled                                                                                                                                             | `organization_id` of its delivery; organization policy of the kit, forced                         |
+| `security_email_deliveries`   | The send log: one row per account event (unique `event_id`), with the event and account ids, template (none for a change this version has no e-mail for), language, send window (`occurred_at`, `send_before`), status, `sent_at`                                                                 | None: an account has no organization. Policy forced: system transactions only                     |
+| `pending_security_emails`     | The address, the cleaned name and the time zone of a `queued` delivery, its `details` (device, IP address, new address, deletion date, backup codes left, name of a security key, provider and label of a provider account) and, for a reset e-mail only, its `token`; deleted when it is settled | None. Policy forced: system transactions only                                                     |
 
 Created by `migrations/0001_code_email_deliveries.sql`,
 `migrations/0002_invitation_email_deliveries.sql` and
 `migrations/0003_security_email_deliveries.sql`;
 `migrations/0004_two_step_security_emails.sql` admits the two-step templates, the reason
-`change-not-supported` and a delivery without template. The jobs live in the `pgboss` schema of
+`change-not-supported` and a delivery without template;
+`migrations/0018_sign_in_provider_security_emails.sql` admits the two templates of the sign-in
+providers. The jobs live in the `pgboss` schema of
 `@cadenway/nest-jobs`, provisioned by `src/migrate.ts`.
 
 ## API
@@ -100,6 +105,17 @@ None.
 | `user.deletion-scheduled.v1`            | `EVENTS`, `notification-service__request-deletion-scheduled-email`, `new`        | `RequestSecurityEmail` (`deletion-scheduled`): the same                                                                                                                                                                                                                                                                                                   |
 | `user.deletion-cancelled.v1`            | `EVENTS`, `notification-service__request-deletion-cancelled-email`, `new`        | `RequestSecurityEmail` (`deletion-cancelled`): the same                                                                                                                                                                                                                                                                                                   |
 | `user.two-step-verification-changed.v1` | `EVENTS`, `notification-service__request-two-step-email`, `new`                  | `RequestSecurityEmail` (the template of `change`: `two-step-enabled`, `two-step-disabled`, `authenticator-app-replaced`, `backup-codes-regenerated`, `security-key-added`, `security-key-removed`): the same; a `change` this version does not know is recorded `skipped` (`change-not-supported`), without template, content or job, and nothing is sent |
+
+With `SIGN_IN_PROVIDER_EMAILS_ENABLED` (default `false`), on `EVENTS`, from new messages:
+
+| Event                               | Stream, consumer                                                                 | Effect                                                                                                                                                                                                                |
+| ----------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user.sign-in-provider-linked.v1`   | `EVENTS`, `notification-service__request-sign-in-provider-linked-email`, `new`   | `RequestSecurityEmail` (`sign-in-provider-linked`): records the delivery and, within a day of the event, keeps its content and enqueues one job of `email.send-security`, to `recipient` (the address of the account) |
+| `user.sign-in-provider-unlinked.v1` | `EVENTS`, `notification-service__request-sign-in-provider-unlinked-email`, `new` | `RequestSecurityEmail` (`sign-in-provider-unlinked`): the same                                                                                                                                                        |
+
+`SignInProviderEventsHandler` registers these two consumers, granted by these exact names in
+cadenway-ops; with the switch off it registers none. Turn it on once the grants exist and before
+the web application offers to link a provider: a consumer starts with new events.
 
 The seven account events are consumed by `AccountSecurityEventsHandler`, one durable consumer
 each, granted by these exact names in cadenway-ops. `password-reset-link.issued.v1` is restricted
@@ -197,7 +213,12 @@ transaction, under the lock that orders it with the tombstone.
   shown only when it looks like the name of a device (`security-key-name.policy`: letters,
   digits, spaces and a few signs, no domain, four digits at most); otherwise the e-mail names no key
   ("Une clé de sécurité vient d’être ajoutée"), since whoever holds a session of the account
-  chooses it.
+  chooses it. The label of a provider account (`accountLabel`, `sign-in-provider.policy`) is shown
+  only as an address of plain characters (the provider's address of the account, shown as the
+  notice of a changed address shows the new one) or as an `@username` with no domain and four
+  digits at most; otherwise the e-mail names no provider account ("Un compte GitHub vient d’être
+  associé"), and a provider this version does not know is named generically ("un fournisseur de
+  connexion"). Neither the label nor the provider reaches a log line; the handler logs ids only.
 - A code e-mail of purpose `email-change` goes to the new address the event names. The send log
   may still hold `purpose-not-supported` on such codes recorded before this version: no version
   reads it back.
@@ -216,6 +237,7 @@ transaction, under the lock that orders it with the tombstone.
   deduplicator (the events have no organization); `RequestSecurityEmail` joins it through
   `SecurityEmailUnitOfWork`, so the processed id, the delivery, its content and its job commit
   together, or the event is redelivered.
+- The two handlers of `SignInProviderEventsHandler` do the same, through `RequestSecurityEmail`.
 - The jobs `email.send-code`, `email.send-invitation` and `email.send-security` send outside any
   transaction: they read the
   delivery, render the template, hand the e-mail to the SMTP server unless pg-boss gave up on the
@@ -303,6 +325,18 @@ transaction, under the lock that orders it with the tombstone.
   10", the wording of the interface), `security-key-added` and `security-key-removed` (naming the
   key) are new copy in the same frame and tone, with the rows "Appareil", "Adresse IP" and "Date",
   a "Ce n’était pas vous ?" paragraph and the same button. No subject names a key.
+- **Copy of the sign-in provider e-mails.** New copy in the frame and tone of the key e-mails, with
+  the words of "Fournisseurs de connexion" (`openapi/public/auth.yaml`: "Associé", "Dissocier",
+  "<Fournisseur> associé", "<Fournisseur> dissocié"): subject "GitHub a été associé à votre compte
+  Cadenway" or "… a été dissocié de votre compte Cadenway" ("GitHub was linked to your Cadenway
+  account", "… was unlinked from …"), heading "Fournisseur de connexion associé" or "… dissocié",
+  a sentence naming the provider and the provider account in bold, the rows "Appareil", "Adresse
+  IP" and "Date", a "Ce n’était pas vous ?" paragraph (dissociate the account, change the
+  password, check the sessions, tell the administrator) and the button "Gérer les fournisseurs de
+  connexion" ("Manage sign-in providers") to `/account/security`. The subject names the provider
+  (from a fixed list, never the label); a provider this version does not know reads "Un
+  fournisseur de connexion" ("A sign-in provider"). The e-mail goes to the address of the account,
+  whatever the address of the provider account.
 - **Frame of the security e-mails.** "Security · always sent" ("Sécurité · toujours envoyé", the
   label of the artboard) in the header; "Security e-mail about your account: it cannot be turned off."
   ("E-mail de sécurité lié à votre compte : il ne peut pas être désactivé.") in the footer; no
@@ -339,8 +373,8 @@ transaction, under the lock that orders it with the tombstone.
   `List-Unsubscribe`, the "Ouvrir la page de connexion" button (`/login/code`, the link of the
   mockup), the "Rejoindre" button (`/invite/<invitationId>`, the link the contract of
   `invitation.issued.v1` describes), the reset link (`/reset#token=<token>`), "Sécuriser mon
-  compte" (`/forgot`), "Vérifier mes sessions" and "Gérer la vérification en deux étapes"
-  (`/account/security`) and "Annuler la suppression" (`/account`), the paths of the artboard and
+  compte" (`/forgot`), "Vérifier mes sessions", "Gérer la vérification en deux étapes" and "Gérer
+  les fournisseurs de connexion" (`/account/security`) and "Annuler la suppression" (`/account`), the paths of the artboard and
   of the contracts.
 - **SMTP.** `nodemailer`, one connection per e-mail, 10-second connection and greeting timeouts,
   implicit TLS on port 465 and mandatory STARTTLS elsewhere, with certificate verification.

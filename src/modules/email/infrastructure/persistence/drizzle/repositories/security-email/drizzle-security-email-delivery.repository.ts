@@ -38,6 +38,8 @@ const TEMPLATES: readonly SecurityEmailTemplate[] = [
   'backup-codes-regenerated',
   'security-key-added',
   'security-key-removed',
+  'sign-in-provider-linked',
+  'sign-in-provider-unlinked',
 ];
 
 /**
@@ -114,6 +116,12 @@ const detailsRecord = z.discriminatedUnion('template', [
     securityKeyName: z.string().nullable(),
     client: clientRecord,
   }),
+  z.object({
+    template: z.literal(['sign-in-provider-linked', 'sign-in-provider-unlinked']),
+    provider: z.enum(['google', 'github', 'microsoft', 'gitlab']).nullable(),
+    accountLabel: z.string().nullable(),
+    client: clientRecord,
+  }),
 ]);
 
 /**
@@ -187,6 +195,8 @@ function toRecord(details: SecurityEmailDetails): {
     case 'backup-codes-regenerated':
     case 'security-key-added':
     case 'security-key-removed':
+    case 'sign-in-provider-linked':
+    case 'sign-in-provider-unlinked':
       return { record: details, token: null };
   }
 }
@@ -223,6 +233,8 @@ function toDetails(value: unknown, token: string | null): SecurityEmailDetails {
     case 'backup-codes-regenerated':
     case 'security-key-added':
     case 'security-key-removed':
+    case 'sign-in-provider-linked':
+    case 'sign-in-provider-unlinked':
       return record;
   }
 }

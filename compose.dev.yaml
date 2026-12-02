@@ -321,6 +321,16 @@ configs:
                   "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__request-two-step-email",
                   "$$JS.ACK.EVENTS.notification-service__request-two-step-email.>",
 
+                  "$$JS.API.CONSUMER.CREATE.EVENTS.notification-service__request-sign-in-provider-linked-email.evt.user.sign-in-provider-linked.v1",
+                  "$$JS.API.CONSUMER.INFO.EVENTS.notification-service__request-sign-in-provider-linked-email",
+                  "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__request-sign-in-provider-linked-email",
+                  "$$JS.ACK.EVENTS.notification-service__request-sign-in-provider-linked-email.>",
+
+                  "$$JS.API.CONSUMER.CREATE.EVENTS.notification-service__request-sign-in-provider-unlinked-email.evt.user.sign-in-provider-unlinked.v1",
+                  "$$JS.API.CONSUMER.INFO.EVENTS.notification-service__request-sign-in-provider-unlinked-email",
+                  "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__request-sign-in-provider-unlinked-email",
+                  "$$JS.ACK.EVENTS.notification-service__request-sign-in-provider-unlinked-email.>",
+
                   "$$JS.API.CONSUMER.CREATE.EVENTS.notification-service__notify-quota-threshold.evt.quota.threshold-reached.v1",
                   "$$JS.API.CONSUMER.INFO.EVENTS.notification-service__notify-quota-threshold",
                   "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__notify-quota-threshold",

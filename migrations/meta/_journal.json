@@ -127,6 +127,13 @@
       "when": 1796221493546,
       "tag": "0017_organization_deletion_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796241636970,
+      "tag": "0018_sign_in_provider_security_emails",
+      "breakpoints": true
     }
   ]
 }

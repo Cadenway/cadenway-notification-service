@@ -10,7 +10,7 @@ language: every email to a person has an English source, and a French translatio
 language tag of its event or caller is French (`fr`, `fr-*`); any other tag, or none, gets English.
 The French copy is the mockup's, word for word; an email the artboard lacks is new copy in its style,
 listed in the pull request.
-Sixteen exist today, in `src/modules/email` (its `MODULE.md`): "Confirmation de l’adresse"
+Eighteen exist today, in `src/modules/email` (its `MODULE.md`): "Confirmation de l’adresse"
 (`email-verification`), "Code de connexion" (`sign-in`), the address-change code (`email-change`),
 "Invitation" (`invitation`), and the security emails of the account events: "Réinitialisation du
 mot de passe" (`password-reset`), "Mot de passe modifié" (`password-changed`), the notice to the
@@ -18,7 +18,8 @@ previous address (`email-changed`), "Nouvelle connexion" (`new-device`), "Suppre
 (`deletion-scheduled`) and the cancelled deletion (`deletion-cancelled`), and the e-mails of the
 changes of the two-step verification: "Vérification en deux étapes activée" (`two-step-enabled`)
 and, as new copy, `two-step-disabled`, `authenticator-app-replaced`, `backup-codes-regenerated`,
-`security-key-added` and `security-key-removed`.
+`security-key-added` and `security-key-removed`, and the e-mails of a sign-in provider linked or
+unlinked (new copy, `sign-in-provider-linked` and `sign-in-provider-unlinked`).
 
 ## Build
 

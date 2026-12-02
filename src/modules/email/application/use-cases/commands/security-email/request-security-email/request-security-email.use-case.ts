@@ -11,6 +11,10 @@ import {
 } from '../../../../../domain/policies/security-email/security-email.policy.js';
 import type { SecurityEmailDecision } from '../../../../../domain/policies/security-email/security-email-decision.policy.js';
 import { shownSecurityKeyName } from '../../../../../domain/policies/security-email/security-key-name.policy.js';
+import {
+  knownSignInProvider,
+  shownProviderAccountLabel,
+} from '../../../../../domain/policies/security-email/sign-in-provider.policy.js';
 import { twoStepEmailTemplate } from '../../../../../domain/policies/security-email/two-step-email.policy.js';
 import { ResetLinkToken } from '../../../../../domain/value-objects/security-email/reset-link-token.value-object.js';
 import type { SecurityEmailSkipReason } from '../../../../../domain/value-objects/security-email/security-email-skip-reason.value-object.js';
@@ -109,7 +113,8 @@ function twoStepDetailsOf(
  *
  * @description
  * The details to keep with the content of the e-mail, whose `template` is the e-mail the event
- * asks for: the reset token checked and wrapped, the browser cleaned.
+ * asks for: the reset token checked and wrapped, the browser cleaned, the provider of a link known
+ * or `null`, its account label cleaned and kept only when showable (`shownProviderAccountLabel`).
  *
  * @param {SecurityEmailRequest} request - What the event asks the e-mail to say.
  * @returns {SecurityEmailDetails | null} The details, or `null` when the event asks for no e-mail
@@ -144,6 +149,14 @@ function detailsOf(request: SecurityEmailRequest): SecurityEmailDetails | null {
       return { template: request.template, deleteAt: new Date(request.deleteAt.getTime()) };
     case 'two-step-verification-changed':
       return twoStepDetailsOf(request);
+    case 'sign-in-provider-linked':
+    case 'sign-in-provider-unlinked':
+      return {
+        template: request.template,
+        provider: knownSignInProvider(request.provider),
+        accountLabel: shownProviderAccountLabel(cleaned(request.accountLabel)),
+        client: cleanClient(request.client),
+      };
   }
 }
 
