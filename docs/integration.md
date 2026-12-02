@@ -16,7 +16,7 @@ Everything that tells someone something: in the app, by email or on mobile.
 
 **Events emitted**: `notification.created`, `reminder.due`.
 
-**Events consumed**: `one-time-code.issued.v1` (sign-up, sign-in and address-change codes, restricted), `password-reset-link.issued.v1` (reset link, restricted), `user.password-changed.v1`, `user.email-changed.v1`, `session.opened-on-new-device.v1`, `user.deletion-scheduled.v1`, `user.deletion-cancelled.v1` and `user.two-step-verification-changed.v1` (security emails), `invitation.issued.v1` (invitation email), and `quota.threshold-reached.v1` with, when `QUOTA_ALERTS_V2_ENABLED` is set, `quota.threshold-reached.v2` (quota alerts), and, when `NOTIFICATION_ORGANIZATION_DELETION_ENABLED` is set, `organization.deletion-scheduled.v1`, `organization.deletion-cancelled.v1` and `organization.deleted.v1` (owner e-mails, pause of reminders and digests, erasure and tombstone, with the recovery of `GET /internal/v1/deleted-organizations`). Planned by the contracts: `user.signed-up.v1`, `user.profile-updated.v1`, `user.email-changed.v1` and `user.deleted.v1` (profile projection). The task, mention and approval emails wait for events that no contract defines yet.
+**Events consumed**: `one-time-code.issued.v1` (sign-up, sign-in and address-change codes, restricted), `password-reset-link.issued.v1` (reset link, restricted), `user.password-changed.v1`, `user.email-changed.v1`, `session.opened-on-new-device.v1`, `user.deletion-scheduled.v1`, `user.deletion-cancelled.v1` and `user.two-step-verification-changed.v1` (security emails), `invitation.issued.v1` (invitation email), and `quota.threshold-reached.v1` with, when `QUOTA_ALERTS_V2_ENABLED` is set, `quota.threshold-reached.v2` (quota alerts), and, when `NOTIFICATION_ORGANIZATION_DELETION_ENABLED` is set, `organization.deletion-scheduled.v1`, `organization.deletion-cancelled.v1` and `organization.deleted.v1` (owner e-mails, pause of reminders and digests, erasure and tombstone, with the recovery of `GET /internal/v1/deleted-organizations` and the reconciliation of the stops through `GET /internal/v1/pending-organization-deletions` and `POST /internal/v1/organization-deletion-states/lookup`). Planned by the contracts: `user.signed-up.v1`, `user.profile-updated.v1`, `user.email-changed.v1` and `user.deleted.v1` (profile projection). The task, mention and approval emails wait for events that no contract defines yet.
 
 **External systems**: Email provider, mobile push.
 
@@ -51,6 +51,20 @@ These skills fix the engineering standards this service follows. They are target
 ## Contract and delivery sequence
 
 The `cadenway-api-contracts` repository owns HTTP and event specifications. Consumers use published `@cadenway/contracts` packages and `@cadenway/nest-messaging`; do not redefine payloads or connect to another service's database. Change contracts first, then the producing service, followed by gateways and listeners, and finally the webapp. Planned event names on this page must be checked against the actual published specification before use.
+
+## Rollout of the organization deletion
+
+Minimum rollback target: step 1 of the reconciliation of the stops (a scheduling listed by
+`GET /internal/v1/pending-organization-deletions` that no event applied) and step 2 (a newer
+`pending-deletion` answer of the lookup for another deletion) write a nameless reconciled pending
+state: a `pending` row whose `organization_name` is `null`, since the exports carry no name. The
+aggregate validation of the previous release (`OrganizationDeletionState` refuses a `pending`
+state without an organization name) cannot load such a row, and that release also ignores the
+terminal fence. No such row can exist before organization-service enables
+`ORGANIZATION_DELETION_ENABLED`, never switched on so far: until then nothing is pending. The
+rollout order puts every replica of this service on this release, with
+`NOTIFICATION_ORGANIZATION_DELETION_ENABLED` on, before that switch; from the switch on, this
+release is the minimum rollback target of notification-service.
 
 ## References
 

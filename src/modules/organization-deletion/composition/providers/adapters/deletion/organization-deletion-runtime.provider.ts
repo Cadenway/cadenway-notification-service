@@ -19,10 +19,10 @@ import { EraseInvitationEmailOrganizationData } from '../../../../../email/publi
 import { SendOrganizationDeletionEmail } from '../../../../../email/public/organization-deletion/send-organization-deletion-email.js';
 import { EraseInboxOrganizationData } from '../../../../../inbox/public/erasure/erase-inbox-organization-data.js';
 import { ApplyOrganizationDeletion } from '../../../../../organization-lifecycle/public/deletion/apply-organization-deletion.js';
-import { ListOverdueOrganizations } from '../../../../../organization-lifecycle/public/deletion/list-overdue-organizations.js';
+import { ListOrganizationStops } from '../../../../../organization-lifecycle/public/deletion/list-organization-stops.js';
 import { ListUnerasedOrganizations } from '../../../../../organization-lifecycle/public/deletion/list-unerased-organizations.js';
-import { ReactivateOverdueOrganization } from '../../../../../organization-lifecycle/public/deletion/reactivate-overdue-organization.js';
 import { MarkOrganizationErased } from '../../../../../organization-lifecycle/public/deletion/mark-organization-erased.js';
+import { ReconcileOrganizationDeletion } from '../../../../../organization-lifecycle/public/deletion/reconcile-organization-deletion.js';
 import { ErasePlatformOrganizationData } from '../../../../../platform/public/erasure/erase-platform-organization-data.js';
 import { EraseQuotaAlertsOrganizationData } from '../../../../../quota-alerts/public/erasure/erase-quota-alerts-organization-data.js';
 import { EraseRemindersOrganizationData } from '../../../../../reminders/public/erasure/erase-reminders-organization-data.js';
@@ -30,15 +30,17 @@ import { EraseSalesRequestsOrganizationData } from '../../../../../sales-request
 import type { OrganizationDataEraser } from '../../../../application/ports/outbound/erasure/erasure/organization-data-eraser.port.js';
 import type { ErasureQueue } from '../../../../application/ports/outbound/jobs/erasure/erasure-queue.port.js';
 import type { ErasureProgress } from '../../../../application/ports/outbound/lifecycle/erasure/erasure-progress.port.js';
-import type { OverduePendingOrganizations } from '../../../../application/ports/outbound/lifecycle/recovery/overdue-pending-organizations.port.js';
+import type { OrganizationStops } from '../../../../application/ports/outbound/lifecycle/recovery/organization-stops.port.js';
 import type { TombstoneRecorder } from '../../../../application/ports/outbound/transactions/recovery/tombstone-recorder.port.js';
 import { ApplyOrganizationDeletionFact } from '../../../../application/use-cases/commands/deletion/apply-organization-deletion-fact/apply-organization-deletion-fact.use-case.js';
 import { DeliverOrganizationDeletionEmail } from '../../../../application/use-cases/commands/deletion/deliver-organization-deletion-email/deliver-organization-deletion-email.use-case.js';
 import { EraseOrganizationData } from '../../../../application/use-cases/commands/erasure/erase-organization-data/erase-organization-data.use-case.js';
 import { RecoverDeletedOrganizations } from '../../../../application/use-cases/commands/recovery/recover-deleted-organizations/recover-deleted-organizations.use-case.js';
 import { createOrganizationDeletedOrganizations } from '../../../../infrastructure/adapters/organization/recovery/organization-deleted-organizations.adapter.js';
+import { createOrganizationDeletionStatesReader } from '../../../../infrastructure/adapters/organization/recovery/organization-deletion-states.adapter.js';
 import { JobsOrganizationDeletionQueue } from '../../../../infrastructure/jobs/pg-boss/erasure/jobs-organization-deletion-queue.adapter.js';
 import { DrizzleOrganizationDeletionEmails } from '../../../../infrastructure/persistence/drizzle/repositories/deletion/drizzle-organization-deletion-emails.repository.js';
+import { DrizzleReconciliationProgress } from '../../../../infrastructure/persistence/drizzle/repositories/recovery/drizzle-reconciliation-progress.repository.js';
 import { DrizzleRecoveryCursor } from '../../../../infrastructure/persistence/drizzle/repositories/recovery/drizzle-recovery-cursor.repository.js';
 import { TenantOrganizationErasureUnitOfWork } from '../../../../infrastructure/persistence/drizzle/transactions/erasure/tenant-organization-erasure.unit-of-work.js';
 import { TenantOrganizationDeletionUnitOfWork } from '../../../../infrastructure/persistence/drizzle/transactions/deletion/tenant-organization-deletion.unit-of-work.js';
@@ -89,8 +91,8 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
     EraseSalesRequestsOrganizationData,
     ErasePlatformOrganizationData,
     ResumeOrganizationDigests,
-    ListOverdueOrganizations,
-    ReactivateOverdueOrganization,
+    ListOrganizationStops,
+    ReconcileOrganizationDeletion,
   ],
   useFactory: async (
     config: AppConfig,
@@ -110,8 +112,8 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
     sales: EraseSalesRequestsOrganizationData,
     platform: ErasePlatformOrganizationData,
     digests: ResumeOrganizationDigests,
-    listOverdue: ListOverdueOrganizations,
-    reactivateOverdue: ReactivateOverdueOrganization,
+    listStops: ListOrganizationStops,
+    reconcileDeletion: ReconcileOrganizationDeletion,
   ): Promise<OnApplicationBootstrap | null> => {
     const {
       NOTIFICATION_ORGANIZATION_DELETION_ENABLED: enabled,
@@ -174,17 +176,18 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
       eraseBatch: async (organizationId: string, limit: number) =>
         (await use.execute({ organizationId, limit })).erased,
     }));
-    const overdue: OverduePendingOrganizations = {
-      list: (deleteBefore, limit) => listOverdue.execute({ deleteBefore, limit }),
-      reactivate: (organizationId, deleteBefore) =>
+    // Each answer of the reconciliation in its own tenant transaction; a release that applied
+    // plans the held digests again in it, as a cancellation does.
+    const stops: OrganizationStops = {
+      list: (after, limit) => listStops.execute({ after, limit }),
+      reconcile: (organizationId, reconciliation) =>
         inOrganization(organizationId, () =>
           tenant.run(async () => {
-            const { reactivated } = await reactivateOverdue.execute({
-              organizationId,
-              deleteBefore,
-            });
-            if (reactivated) await digests.execute({ organizationId });
-            return reactivated;
+            const outcome = await reconcileDeletion.execute({ organizationId, reconciliation });
+            if (outcome === 'applied' && reconciliation.kind === 'released') {
+              await digests.execute({ organizationId });
+            }
+            return outcome;
           }),
         ),
     };
@@ -270,10 +273,12 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
         new RecoverDeletedOrganizations(
           createOrganizationDeletedOrganizations({ baseUrl: organizationUrl, signer }),
           new DrizzleRecoveryCursor(system),
+          new DrizzleReconciliationProgress(system),
           recorder,
           progress,
           erasureQueue,
-          overdue,
+          createOrganizationDeletionStatesReader({ baseUrl: organizationUrl, signer }),
+          stops,
           Date.now,
         ),
         RECOVER_DELETED_ORGANIZATIONS_QUEUE,

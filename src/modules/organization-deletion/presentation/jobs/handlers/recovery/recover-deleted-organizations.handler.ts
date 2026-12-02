@@ -6,8 +6,8 @@ import type { RecoverDeletedOrganizations } from '../../../../application/use-ca
 
 /**
  * Schedules and works `organization-deletion.recover`, a system job without payload: the recovery
- * of missed deletions from the tombstone export of organization-service, then the resumption of
- * unfinished erasures. It is registered after the deletion consumers, so it starts after them.
+ * of missed deletions from the tombstone export of organization-service, the resumption of
+ * unfinished erasures and the pending reconciliation of the stops. It is registered after the deletion consumers, so it starts after them.
  */
 export class RecoverDeletedOrganizationsHandler implements OnApplicationBootstrap {
   // #region Properties
@@ -41,15 +41,31 @@ export class RecoverDeletedOrganizationsHandler implements OnApplicationBootstra
     if (job.organizationId !== null || job.payload !== null) {
       throw new Error('Invalid deleted organizations recovery job.');
     }
-    const { pages, recovered, resumed, resumeFailures, reactivated } = await this.recover.execute({
-      signal: job.signal,
-    });
-    for (const organizationId of reactivated) {
-      // A pending deletion past its date without a tombstone: its cancellation event was missed.
-      this.logger.warn(
-        { jobId: job.id, organizationId },
-        'overdue organization deletion without tombstone, organization made active again',
-      );
+    const { pages, recovered, resumed, resumeFailures, reconciliation } =
+      await this.recover.execute({ signal: job.signal });
+    if (reconciliation !== null) {
+      for (const organizationId of reconciliation.unknown) {
+        // A local stop organization-service never heard of: kept, for an operator to look at.
+        this.logger.warn(
+          { jobId: job.id, organizationId },
+          'organization deletion stop unknown to organization-service, stop kept',
+        );
+      }
+      for (const organizationId of reconciliation.released) {
+        // A cancellation event this service missed.
+        this.logger.warn(
+          { jobId: job.id, organizationId },
+          'missed organization deletion cancellation reconciled, stop released',
+        );
+      }
+      const { generation, status, scheduled, fenced } = reconciliation;
+      const log = { jobId: job.id, generation, status, scheduled, fenced: fenced.length };
+      if (status === 'pending-export-failed' || status === 'lookup-failed') {
+        // organization-service could not answer: the generation stays pending for the next run.
+        this.logger.warn(log, 'organization deletion stops not reconciled yet, stops kept');
+      } else {
+        this.logger.log(log, 'organization deletion stops reconciliation progressed');
+      }
     }
     if (recovered > 0 || resumed > 0 || resumeFailures > 0) {
       this.logger.warn(

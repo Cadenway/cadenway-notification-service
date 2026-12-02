@@ -7,12 +7,15 @@ import type { ApplyOrganizationDeletionFactOutput } from './apply-organization-d
  * transaction (`asyncapi/organization-service.yaml`, `x-consumers` of notification-service):
  *
  * - a scheduling newer than the applied `deletionSequence` pauses the reminders and digests (the
- *   status every module reads) and e-mails the owner, once per deletion;
- * - a newer cancellation starts them again, plans at once the digests it held, and e-mails the
- *   owner, once per deletion;
- * - the final deletion, whatever the sequence, writes the tombstone, e-mails the owner once per
- *   organization and stages the erasure;
- * - an older fact changes nothing and sends nothing; any fact after the tombstone is dropped.
+ *   status every module reads);
+ * - a newer cancellation starts them again and plans at once the digests it held;
+ * - a scheduling or a cancellation e-mails the owner exactly once when its sequence is at least the
+ *   applied one and greater than the last e-mailed one: so the event of a transition the
+ *   reconciliation of the stops already applied, with the same sequence, still sends its e-mail;
+ * - the final deletion, whatever the sequence and even behind the terminal fence, writes the
+ *   tombstone, e-mails the owner once per organization and stages the erasure;
+ * - an older fact changes nothing and sends nothing; any fact after the tombstone, and any
+ *   scheduling or cancellation behind the terminal fence, is dropped.
  *
  * Idempotent: a fact applied again is stale or dropped, and each job has its occurrence key.
  */
@@ -29,11 +32,10 @@ export class ApplyOrganizationDeletionFact {
   ): Promise<ApplyOrganizationDeletionFactOutput> {
     const { fact, recipientUserId } = input;
     return this.work.run(input.organizationId, async (store) => {
-      const { outcome, organizationName } = await store.apply(fact);
-      if (outcome !== 'applied') return outcome;
+      const { outcome, emailDue, organizationName } = await store.apply(fact);
       switch (fact.kind) {
         case 'scheduled':
-          if (recipientUserId !== null) {
+          if (emailDue && recipientUserId !== null) {
             await store.stageEmail(`${fact.deletionId}:scheduled`, {
               kind: 'scheduled',
               recipientUserId,
@@ -44,8 +46,8 @@ export class ApplyOrganizationDeletionFact {
           }
           break;
         case 'cancelled':
-          await store.resumeActivity();
-          if (recipientUserId !== null) {
+          if (outcome === 'applied') await store.resumeActivity();
+          if (emailDue && recipientUserId !== null) {
             await store.stageEmail(`${fact.deletionId}:cancelled`, {
               kind: 'cancelled',
               recipientUserId,
@@ -54,6 +56,7 @@ export class ApplyOrganizationDeletionFact {
           }
           break;
         case 'deleted':
+          if (outcome !== 'applied') break;
           if (recipientUserId !== null && input.deletedOrganizationName !== null) {
             await store.stageEmail('deleted', {
               kind: 'deleted',
@@ -64,7 +67,7 @@ export class ApplyOrganizationDeletionFact {
           await store.stageErasure();
           break;
       }
-      return 'applied';
+      return outcome;
     });
   }
   // #endregion

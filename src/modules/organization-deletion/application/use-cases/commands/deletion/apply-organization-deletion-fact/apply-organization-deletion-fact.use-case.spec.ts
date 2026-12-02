@@ -11,11 +11,15 @@ const deletionId = '019a7a10-2b3c-7d4e-8f5a-6b7c8d9e0f11';
 const scheduledAt = Date.parse('2026-12-02T10:00:00Z');
 const deleteAt = Date.parse('2027-01-01T10:00:00Z');
 
-function fixture(outcome: 'applied' | 'stale' | 'dropped', organizationName: string | null = null) {
+function fixture(
+  outcome: 'applied' | 'stale' | 'dropped',
+  organizationName: string | null = null,
+  emailDue: boolean = outcome === 'applied',
+) {
   const store = {
     apply: vi
       .fn<OrganizationDeletionStore['apply']>()
-      .mockResolvedValue({ outcome, organizationName }),
+      .mockResolvedValue({ outcome, emailDue, organizationName }),
     stageEmail: vi.fn<OrganizationDeletionStore['stageEmail']>().mockResolvedValue(undefined),
     stageErasure: vi.fn<OrganizationDeletionStore['stageErasure']>().mockResolvedValue(undefined),
     resumeActivity: vi
@@ -111,6 +115,68 @@ describe('ApplyOrganizationDeletionFact', () => {
 
       expect(store.stageEmail).not.toHaveBeenCalled();
       expect(store.stageErasure).not.toHaveBeenCalled();
+    },
+  );
+
+  it('e-mails the event of a reconciled scheduling, state unchanged, and plans nothing again', async () => {
+    const { store, useCase } = fixture('stale', null, true);
+
+    await expect(
+      useCase.execute({
+        organizationId: atelierNord,
+        fact: {
+          kind: 'scheduled',
+          deletionSequence: 3,
+          deletionId,
+          organizationName: 'Atelier Nord',
+          deleteAt,
+        },
+        occurredAt: scheduledAt,
+        recipientUserId: camilleMartin,
+        deletedOrganizationName: null,
+      }),
+    ).resolves.toBe('stale');
+
+    expect(store.stageEmail).toHaveBeenCalledExactlyOnceWith(
+      `${deletionId}:scheduled`,
+      expect.objectContaining({ kind: 'scheduled', organizationName: 'Atelier Nord' }),
+    );
+  });
+
+  it('e-mails the event of a reconciled release without starting the activity again', async () => {
+    const { store, useCase } = fixture('stale', 'Atelier Nord', true);
+
+    await useCase.execute({
+      organizationId: atelierNord,
+      fact: { kind: 'cancelled', deletionSequence: 2, deletionId },
+      occurredAt: scheduledAt,
+      recipientUserId: camilleMartin,
+      deletedOrganizationName: null,
+    });
+
+    expect(store.resumeActivity).not.toHaveBeenCalled();
+    expect(store.stageEmail).toHaveBeenCalledExactlyOnceWith(`${deletionId}:cancelled`, {
+      kind: 'cancelled',
+      recipientUserId: camilleMartin,
+      organizationName: 'Atelier Nord',
+    });
+  });
+
+  it.each(['stale', 'dropped'] as const)(
+    'sends nothing for a %s cancellation whose e-mail is not due',
+    async (outcome) => {
+      const { store, useCase } = fixture(outcome, 'Atelier Nord', false);
+
+      await useCase.execute({
+        organizationId: atelierNord,
+        fact: { kind: 'cancelled', deletionSequence: 2, deletionId },
+        occurredAt: scheduledAt,
+        recipientUserId: camilleMartin,
+        deletedOrganizationName: null,
+      });
+
+      expect(store.resumeActivity).not.toHaveBeenCalled();
+      expect(store.stageEmail).not.toHaveBeenCalled();
     },
   );
 

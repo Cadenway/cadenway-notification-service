@@ -1,3 +1,5 @@
+import type { StopsReconciliation } from '../../../../models/recovery/stops-reconciliation.model.js';
+
 /** What one recovery run did. */
 export interface RecoverDeletedOrganizationsOutput {
   // #region Properties
@@ -13,7 +15,7 @@ export interface RecoverDeletedOrganizationsOutput {
   /** Erasures that could not be enqueued again this run; the next run tries again. */
   readonly resumeFailures: number;
 
-  /** Organizations whose missed cancellation made them active again, after a full scan. */
-  readonly reactivated: readonly string[];
+  /** What the run did of the pending reconciliation of the stops; `null` when none is pending. */
+  readonly reconciliation: StopsReconciliation | null;
   // #endregion
 }
