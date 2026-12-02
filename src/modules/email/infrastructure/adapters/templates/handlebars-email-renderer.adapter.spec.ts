@@ -970,7 +970,7 @@ describe('HandlebarsEmailRenderer', () => {
 
         expect(email.subject).toBe('Nouvelle connexion depuis Safari sur iOS');
         expect(preheaderOf(email.html)).toBe(
-          '86.247.12.30 · 9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
+          '9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
         );
         expect(email.html).toContain(`href="${WEB_APP_URL}/account/security"`);
         expect(email.text).toBe(
@@ -1420,9 +1420,31 @@ describe('HandlebarsEmailRenderer', () => {
 
       expect(email.text).toContain('Adresse IP : Adresse inconnue');
       expect(preheaderOf(email.html)).toBe(
-        'Adresse inconnue · 9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
+        '9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
       );
     });
+
+    it.each(['fr', 'en'])(
+      'keeps the %s preheader of a new sign-in within 90 characters for a full IPv6 address and the longest date',
+      (language) => {
+        const ipAddress: string = 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff';
+        const email: RenderedEmail = secure(
+          { template: 'new-device', client: { ...firefoxOnWindows, ipAddress } },
+          // 30 September at 12:59 in Paris (10:59 UTC): the longest month, day and time.
+          { occurredAt: new Date('2026-09-30T10:59:00.000Z'), language },
+        );
+        const preheader: string = preheaderOf(email.html);
+
+        expect(preheader).toBe(
+          language === 'fr'
+            ? '30 septembre à 12:59. Vérifiez vos sessions si ce n’était pas vous.'
+            : 'September 30 at 12:59 PM. Check your sessions if this wasn’t you.',
+        );
+        expect(preheader.length).toBeLessThanOrEqual(90);
+        expect(preheader).not.toContain(ipAddress);
+        expect(email.text).toContain(ipAddress);
+      },
+    );
 
     describe('in English', () => {
       /**
@@ -1550,7 +1572,7 @@ describe('HandlebarsEmailRenderer', () => {
 
         expect(email.subject).toBe('New sign-in from Safari on iOS');
         expect(preheaderOf(email.html)).toBe(
-          '86.247.12.30 · November 9 at 8:42 AM. Check your sessions if this wasn’t you.',
+          'November 9 at 8:42 AM. Check your sessions if this wasn’t you.',
         );
         expect(email.text).toBe(
           [

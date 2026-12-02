@@ -269,7 +269,9 @@ send the invitation again.
   session a été fermée", or "Vos autres sessions restent ouvertes.", the wording of the reset
   screen) instead of the fixed "3"; the subject of "Nouvelle connexion" names the browser and the
   operating system without versions and falls back on "Nouvelle connexion à votre compte Cadenway"
-  when either is unknown; "Suppression du compte" counts its delay from `deleteAt` and leaves out
+  when either is unknown, and its preheader leaves out the IP address of the mockup ("{date}. Vérifiez
+  vos sessions si ce n’était pas vous."), so that a full IPv6 address cannot push it past 90
+  characters; "Suppression du compte" counts its delay from `deleteAt` and leaves out
   the note about exporting the data, since no export exists yet. The notice of a changed address
   (to the previous one) and of a cancelled deletion are new copy in the style of "Mot de passe
   modifié". The notice of a changed address offers no link to revert the change: the contract has
@@ -299,8 +301,9 @@ send the invitation again.
   languages); a zone the runtime does not know reads as Paris. English dates read "November 9, 2026
   at 2:10 PM", French ones "9 novembre 2026 à 14:10". The expiry of an invitation is the day in
   Paris in either language.
-- **Language.** English is the default language; French only for a French language tag (`fr`,
-  `fr-*`, whatever its case), any other tag or an empty one getting English (`emailLocaleOf`). The
+- **Language.** English is the default language; French only for a well-formed French language tag
+  (`fr`, or `fr-` followed by subtags of 1 to 8 letters or digits, whatever its case), any other
+  tag, an empty one or a malformed one (`fr-`, `fr--CA`) getting English (`emailLocaleOf`). The
   code and security e-mails use the `language` of their event, the language of the account (at
   sign-up, the language identity-service gives the new account); the invitation uses the `language` of
   `invitation.issued.v1`, the default language of the organization, since the invitee may have no
