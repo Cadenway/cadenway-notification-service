@@ -5,11 +5,11 @@ import type { QuotaAlert } from '../../../../application/models/alerts/quota-ale
 import type { QuotaAlertQueue } from '../../../../application/ports/outbound/jobs/alerts/quota-alert-queue.port.js';
 
 /**
- * Inserts one recipient job per event and account while the retained operation exists, on the
- * queue of the event version. The `v1` queue (`quota.alert`) keeps the payload and the occurrence
- * keys of the releases before v2, so an earlier release can still work its jobs after a rollback:
- * its alert carries the event id, metric, threshold, usage and limit only. The `v2` queue
- * (`quota.alert.v2`) adds the measured month of a monthly allowance.
+ * Inserts one recipient job per event and account while the retained operation exists. The `v1`
+ * shape (`quota.alert`, seats and storage from either event version) keeps the payload and the
+ * occurrence keys of the releases before v2, so an earlier release can still work its jobs after a
+ * rollback: its alert carries the event id, metric, threshold, usage and limit only. The `v2` shape
+ * (`quota.alert.v2`, monthly allowances only) adds the measured month.
  */
 export class JobsQuotaAlertQueue implements QuotaAlertQueue {
   // #region Constructor
@@ -60,6 +60,9 @@ export class JobsQuotaAlertQueue implements QuotaAlertQueue {
   /** The alert as the queue's payload stores it. */
   private payloadOf(alert: QuotaAlert): Readonly<Record<string, unknown>> {
     const { eventId, metric, thresholdPercent, used, limit, periodStart } = alert;
+    if (this.shape === 'v1' && metric !== 'seats' && metric !== 'storage') {
+      throw new Error('Only seat and storage alerts use the quota.alert payload.');
+    }
     return this.shape === 'v1'
       ? { eventId, metric, thresholdPercent, used, limit }
       : { eventId, metric, thresholdPercent, used, limit, periodStart };

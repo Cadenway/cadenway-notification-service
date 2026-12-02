@@ -10,6 +10,7 @@ import { createNotificationRecipientReader } from '../../../../../../infrastruct
 import { SendQuotaAlertEmail } from '../../../../../email/public/quota-alert/send-quota-alert-email.js';
 import { RecordBillingNotice } from '../../../../../inbox/public/inbox/record-billing-notice.js';
 import { ReadActivityPreferences } from '../../../../../notification-preferences/public/preferences/read-activity-preferences.js';
+import { isMonthlyQuotaAlertMetric } from '../../../../application/models/alerts/quota-alert-metric.model.js';
 import { PlanQuotaAlertPage } from '../../../../application/use-cases/commands/alerts/plan-quota-alert-page/plan-quota-alert-page.use-case.js';
 import { RequestQuotaAlert } from '../../../../application/use-cases/commands/alerts/request-quota-alert/request-quota-alert.use-case.js';
 import { SendQuotaAlert } from '../../../../application/use-cases/commands/alerts/send-quota-alert/send-quota-alert.use-case.js';
@@ -24,8 +25,9 @@ import { QuotaThresholdReachedHandler } from '../../../../presentation/messaging
 const QUOTA_ALERT_RUNTIME = Symbol('QUOTA_ALERT_RUNTIME');
 
 /**
- * Enables quota delivery when both sources of current authority are configured, with the
- * `quota.threshold-reached.v2` consumer beside the v1 one when `QUOTA_ALERTS_V2_ENABLED` is set.
+ * Enables quota delivery, both job queues included, when both sources of current authority are
+ * configured, with the `quota.threshold-reached.v2` consumer beside the v1 one when
+ * `QUOTA_ALERTS_V2_ENABLED` is set.
  */
 export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap | null> = {
   provide: QUOTA_ALERT_RUNTIME,
@@ -86,36 +88,41 @@ export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap |
         }),
     });
     const inboxAlert = new SendQuotaInboxAlert(recipients, (input) => inbox.execute(input));
-    /** The queue, its worker and the intake of one event version. */
+    /** The queue and the worker of one job payload shape. */
     const pipeline = (queueName: string, shape: 'v1' | 'v2') => {
       const queue = new JobsQuotaAlertQueue(tenant, jobs, queueName, shape);
-      return {
-        worker: new QuotaAlertJobsHandler(
-          jobs,
-          new PlanQuotaAlertPage(recipients, queue),
-          send,
-          inboxAlert,
-          queueName,
-          shape,
-        ),
-        request: new RequestQuotaAlert(
-          new TenantQuotaAlertIntakeUnitOfWork(tenant, (scope, alert) =>
-            queue.enqueueFirstPage(scope, alert),
-          ),
-        ),
-      };
+      const worker = new QuotaAlertJobsHandler(
+        jobs,
+        new PlanQuotaAlertPage(recipients, queue),
+        send,
+        inboxAlert,
+        queueName,
+        shape,
+      );
+      return { queue, worker };
     };
-    // v1 keeps running when v2 is enabled: Billing still publishes seat and storage crossings in v1,
-    // and both consumers claim a crossing in quota_alert_crossings, so the twins alert once. The v1
-    // queue keeps the job payloads of earlier releases; v2 jobs go to their own queue.
-    const v1 = pipeline(QUOTA_ALERT_QUEUE, 'v1');
-    const v2 = config.QUOTA_ALERTS_V2_ENABLED ? pipeline(QUOTA_ALERT_V2_QUEUE, 'v2') : null;
+    // Seat and storage crossings, from either event version, go to quota.alert with the payload of
+    // the releases before v2, so a rollback still delivers them; only the monthly allowances use
+    // quota.alert.v2. Both workers always run, so accepted jobs drain whatever the flag says; the
+    // flag only adds the v2 consumer. Both consumers claim a crossing in quota_alert_crossings, so
+    // the v1 and v2 twins of a seat or storage crossing alert once.
+    const stock = pipeline(QUOTA_ALERT_QUEUE, 'v1');
+    const monthly = pipeline(QUOTA_ALERT_V2_QUEUE, 'v2');
+    const request = new RequestQuotaAlert(
+      new TenantQuotaAlertIntakeUnitOfWork(tenant, (scope, alert) =>
+        (isMonthlyQuotaAlertMetric(alert.metric) ? monthly : stock).queue.enqueueFirstPage(
+          scope,
+          alert,
+        ),
+      ),
+    );
     const runtimes: readonly OnApplicationBootstrap[] = [
-      v1.worker,
-      new QuotaThresholdReachedHandler(consumers, v1.request),
-      ...(v2 === null
-        ? []
-        : [v2.worker, new QuotaThresholdReachedV2Handler(consumers, v2.request)]),
+      stock.worker,
+      monthly.worker,
+      new QuotaThresholdReachedHandler(consumers, request),
+      ...(config.QUOTA_ALERTS_V2_ENABLED
+        ? [new QuotaThresholdReachedV2Handler(consumers, request)]
+        : []),
     ];
     return {
       async onApplicationBootstrap() {

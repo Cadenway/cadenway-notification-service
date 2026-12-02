@@ -15,8 +15,8 @@ const LOGGED_METRIC_LENGTH = 64;
  * Persists a threshold alert from `quota.threshold-reached.v2`, which adds the monthly allowances
  * of API calls and automation runs to seats and storage. Billing publishes the seat and storage
  * crossings in v1 too, with the same `version`: both consumers claim the crossing by organization,
- * metric and quota version, so the twins alert once. Its jobs go to the `quota.alert.v2` queue. A
- * metric this release cannot describe is logged and acknowledged without an alert, as the
+ * metric and quota version, so the twins alert once. Seat and storage crossings are staged on
+ * `quota.alert`, monthly allowances on `quota.alert.v2`. A metric this release cannot describe is logged and acknowledged without an alert, as the
  * extensible contract value asks.
  */
 export class QuotaThresholdReachedV2Handler implements OnApplicationBootstrap {

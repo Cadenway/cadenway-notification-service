@@ -217,6 +217,8 @@ describe('activity and quota email delivery', () => {
   const logs: string[] = [];
   const quotaLookups: string[] = [];
   const quotaPages: (string | undefined)[] = [];
+  /** Makes the synthetic Organization answer 503, which defers every quota job that calls it. */
+  let organizationUnavailable = false;
   let quotaRecipients:
     | {
         organizationId: string;
@@ -297,6 +299,12 @@ describe('activity and quota email delivery', () => {
     const authorization = /^Bearer (\S+)$/u.exec(incoming.headers.authorization ?? '')?.[1];
     const fixture = quotaRecipients;
     response.setHeader('Cache-Control', 'private, no-store');
+    if (organizationUnavailable) {
+      response
+        .writeHead(503, { 'Content-Type': 'application/problem+json' })
+        .end(JSON.stringify({ type: 'about:blank', title: 'Unavailable', status: 503 }));
+      return;
+    }
     if (authorization === undefined || fixture === undefined) {
       response.writeHead(403).end();
       return;
@@ -1342,14 +1350,14 @@ describe('activity and quota email delivery', () => {
     await waitUntilHandled('notify-quota-threshold');
     await waitUntilHandled('notify-quota-threshold-v2');
 
-    const receipts = z
+    const [receipt] = z
       .object({ metric: z.literal('storage'), version: z.literal(2), source_event_id: z.uuid() })
       .array()
       .length(1)
       .parse(await crossingReceipts(organizationId));
-    const winner =
-      receipts[0]?.source_event_id === v1.id ? QUOTA_ALERT_QUEUE : QUOTA_ALERT_V2_QUEUE;
-    await settledQuotaJobs(organizationId, winner, 8);
+    expect([v1.id, v2.id]).toContain(receipt?.source_event_id);
+    // Whichever version claimed it, a storage crossing is delivered through quota.alert.
+    await settledQuotaJobs(organizationId, QUOTA_ALERT_QUEUE, 8);
     const emails = await quotaEmailsTo(address);
     expect(emails).toHaveLength(1);
     expect(emails[0]?.Subject).toBe('Storage almost full');
@@ -1379,15 +1387,15 @@ describe('activity and quota email delivery', () => {
     expect(await quotaEmailsTo(address)).toEqual([]);
   }, 100_000);
 
-  it('erases crossing receipts 30 days after they were recorded and keeps the others', async () => {
+  it('erases crossing receipts 45 days after they were recorded and keeps the others', async () => {
     const system = app().get(SystemTransactionRunner);
     const organizationId = randomUUID();
     await system.run(({ client }) =>
       client.query(
         `insert into quota_alert_crossings
            (organization_id, metric, quota_version, source_event_id, created_at)
-         values ($1, 'seats', 1, gen_random_uuid(), now() - interval '31 days'),
-                ($1, 'seats', 2, gen_random_uuid(), now() - interval '29 days')`,
+         values ($1, 'seats', 1, gen_random_uuid(), now() - interval '46 days'),
+                ($1, 'seats', 2, gen_random_uuid(), now() - interval '44 days')`,
         [organizationId],
       ),
     );
@@ -1419,4 +1427,80 @@ describe('activity and quota email delivery', () => {
     );
     expect(seenByAnotherOrganization).toBe(0);
   }, 100_000);
+
+  it('delivers through quota.alert a seat crossing claimed by v2, after the flag is turned off', async () => {
+    const address = 'quota-v2-seats-rollback@example.test';
+    const { organizationId, inboxOnly } = await quotaOrganization(address);
+    const seats = thresholdV2(organizationId, {
+      version: 7,
+      metric: 'seats',
+      used: 8,
+      limit: 10,
+      periodStart: null,
+    });
+    // The quota.alert payload as the worker of the releases before v2 reads it.
+    const previousReleaseAlert = quotaThresholdReachedV1Schema
+      .pick({ metric: true, thresholdPercent: true, used: true, limit: true })
+      .extend({ eventId: z.uuid() });
+    const previousReleasePage = z.strictObject({
+      kind: z.literal('page'),
+      alert: previousReleaseAlert,
+      cursor: z.string().min(1).max(1_024).nullable(),
+    });
+
+    organizationUnavailable = true;
+    try {
+      publish(QUOTA_THRESHOLD_REACHED_V2, seats);
+      await waitUntilHandled('notify-quota-threshold-v2');
+      // Delivery pauses: Organization is unavailable, so the first page waits for its retry.
+      await vi.waitFor(async () => {
+        expect(await quotaJobs(organizationId)).toEqual([
+          { name: QUOTA_ALERT_QUEUE, state: 'retry' },
+        ]);
+      }, WAIT);
+      const staged = await app()
+        .get(SystemTransactionRunner)
+        .run(({ client }) =>
+          client.query(
+            `select data -> 'payload' as payload from pgboss.job
+              where name = $1 and data ->> 'organizationId' = $2`,
+            [QUOTA_ALERT_QUEUE, organizationId],
+          ),
+        );
+      expect(staged.rows).toEqual([
+        {
+          payload: {
+            kind: 'page',
+            alert: { eventId: seats.id, metric: 'seats', thresholdPercent: 80, used: 8, limit: 10 },
+            cursor: null,
+          },
+        },
+      ]);
+      expect(
+        previousReleasePage.safeParse((staged.rows[0] as { readonly payload: unknown }).payload)
+          .success,
+      ).toBe(true);
+    } finally {
+      await app().close();
+      notification = undefined;
+      organizationUnavailable = false;
+    }
+
+    notification = await startNotification({ QUOTA_ALERTS_V2_ENABLED: 'false' });
+    await vi.waitFor(
+      async () => {
+        expect(await quotaJobs(organizationId)).toEqual(
+          Array.from({ length: 8 }, () => ({ name: QUOTA_ALERT_QUEUE, state: 'completed' })),
+        );
+      },
+      { timeout: 90_000, interval: 500 },
+    );
+    const emails = await quotaEmailsTo(address);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]?.Subject).toBe('Seat limit almost reached');
+    expect(await quotaReceipts(organizationId)).toEqual([{ recipient_id: inboxOnly }]);
+    expect(await crossingReceipts(organizationId)).toEqual([
+      { metric: 'seats', version: 7, source_event_id: seats.id },
+    ]);
+  }, 150_000);
 });

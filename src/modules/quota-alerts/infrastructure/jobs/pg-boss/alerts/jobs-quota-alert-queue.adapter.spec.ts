@@ -125,6 +125,15 @@ describe('JobsQuotaAlertQueue', () => {
     expect(previousReleasePayload.safeParse(jobs()[0]?.payload).success).toBe(false);
   });
 
+  it('refuses a monthly allowance on the quota.alert payload, which cannot carry its month', async () => {
+    const { scope, queue, jobs } = setup(QUOTA_ALERT_QUEUE, 'v1');
+
+    await expect(queue.enqueueFirstPage(scope, automationRuns)).rejects.toThrow(
+      'Only seat and storage alerts use the quota.alert payload.',
+    );
+    expect(jobs()).toEqual([]);
+  });
+
   it('refuses to stage a page outside its organization transaction', async () => {
     const { queue } = setup(QUOTA_ALERT_QUEUE, 'v1');
 
