@@ -24,9 +24,10 @@ const jobPayloadSchema: z.ZodType<{ readonly deliveryId: string }> = z.object({
  *
  * @description
  * Works the jobs of `email.send-security`, one per security e-mail, and hands each attempt to
- * `SendSecurityEmail`. pg-boss retries a failed attempt with backoff, five attempts in all
- * (`src/config/job-queues.ts`); the last one that fails marks the delivery `failed`, and the job
- * moves to `email.send-security.dead-letter`, which the dead-letter watch of the kit counts in an
+ * `SendSecurityEmail`; a second instance works `email.send-sign-in-provider` the same way. pg-boss
+ * retries a failed attempt with backoff, five attempts in all (`src/config/job-queues.ts`); the
+ * last one that fails marks the delivery `failed`, and the job moves to the dead-letter queue of
+ * its queue (`email.send-security.dead-letter`), which the dead-letter watch of the kit counts in an
  * error line. The job carries the id of the delivery only. The signal of the attempt reaches the
  * use case, which does not hand the e-mail to the SMTP server once pg-boss gave up on the attempt.
  *

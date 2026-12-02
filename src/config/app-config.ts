@@ -47,6 +47,9 @@ import { z } from 'zod';
  *   of it and recovers missed deletions from the tombstone export of organization-service. Defaults
  *   to `false`; requires `IDENTITY_SERVICE_URL`, `ORGANIZATION_SERVICE_URL` and
  *   `INTERNAL_TOKEN_PRIVATE_JWK`.
+ * - `SIGN_IN_PROVIDER_EMAILS_ENABLED`: `true` consumes `user.sign-in-provider-linked.v1` and
+ *   `user.sign-in-provider-unlinked.v1` of identity-service and sends their security e-mails.
+ *   Defaults to `false`: the two consumers exist only once cadenway-ops grants them.
  * - `TASK_SERVICE_URL`: enables live Task authority checks for automation notices when the
  *   Notification signer is configured and Task trusts its public key.
  *
@@ -69,6 +72,7 @@ export type AppConfig = BaseConfig &
     readonly TASK_SERVICE_URL?: string;
     readonly QUOTA_ALERTS_V2_ENABLED: boolean;
     readonly NOTIFICATION_ORGANIZATION_DELETION_ENABLED: boolean;
+    readonly SIGN_IN_PROVIDER_EMAILS_ENABLED: boolean;
   };
 
 /**
@@ -232,6 +236,10 @@ export const appConfigSchema: z.ZodType<AppConfig> = z
       .default('false')
       .transform((value) => value === 'true'),
     NOTIFICATION_ORGANIZATION_DELETION_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    SIGN_IN_PROVIDER_EMAILS_ENABLED: z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),

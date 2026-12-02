@@ -367,4 +367,92 @@ describe('RequestSecurityEmail', () => {
     expect(again).toEqual({ outcome: 'duplicate' });
     expect(deliveries.deliveries.size).toBe(1);
   });
+
+  describe('sign-in providers', () => {
+    /**
+     * Function providerChanged
+     *
+     * @description
+     * A link of a sign-in provider of Camille Martin made or removed on 9 November 2026 at 14:10 in
+     * Paris, as `user.sign-in-provider-linked.v1` or `user.sign-in-provider-unlinked.v1` gives it.
+     *
+     * @param {'sign-in-provider-linked' | 'sign-in-provider-unlinked'} template - The e-mail.
+     * @param {string} provider - `provider` of the event.
+     * @param {string | null} accountLabel - `accountLabel` of the event.
+     * @returns {RequestSecurityEmailInput} The input.
+     */
+    function providerChanged(
+      template: 'sign-in-provider-linked' | 'sign-in-provider-unlinked',
+      provider: string,
+      accountLabel: string | null,
+    ): RequestSecurityEmailInput {
+      return resetRequested({
+        eventId: '019a6b44-0a1b-7c2d-8e3f-4a5b6c7d8e10',
+        request: { template, provider, accountLabel, client: firefoxOnWindows },
+      });
+    }
+
+    it.each<'sign-in-provider-linked' | 'sign-in-provider-unlinked'>([
+      'sign-in-provider-linked',
+      'sign-in-provider-unlinked',
+    ])('records %s with the provider and its account, with a day to leave', async (template) => {
+      const result: RequestSecurityEmailOutput = await useCase.execute(
+        providerChanged(template, 'github', '@cmartin'),
+      );
+
+      expect(result).toEqual({ outcome: 'queued', deliveryId: queue.enqueued[0] });
+      // The template reaches the queue, which keeps these e-mails away from older workers.
+      expect([...queue.templates.values()]).toEqual([template]);
+      const [stored] = [...deliveries.deliveries.values()];
+      expect(stored?.draft).toMatchObject({ template, skipReason: null });
+      expect(stored?.draft.window.sendBefore).toEqual(new Date('2026-11-10T13:10:00.000Z'));
+      expect([...deliveries.contents.values()][0]?.details).toEqual({
+        template,
+        provider: 'github',
+        accountLabel: '@cmartin',
+        client: {
+          deviceType: 'desktop',
+          browser: 'Firefox',
+          os: 'Windows',
+          osVersion: null,
+          ipAddress: '192.0.2.14',
+        },
+      });
+    });
+
+    it('keeps a provider it does not know as none, and an account label cleaned', async () => {
+      await useCase.execute(
+        providerChanged('sign-in-provider-linked', 'apple', ' camille.martin@ateliernord.fr\n'),
+      );
+
+      expect([...deliveries.contents.values()][0]?.details).toMatchObject({
+        provider: null,
+        accountLabel: 'camille.martin@ateliernord.fr',
+      });
+    });
+
+    it.each([
+      ['holds a link', '@https://evil.example'],
+      ['hides a format character', 'camille.martin​@ateliernord.fr'],
+    ])('keeps no account label that %s', async (_kind, accountLabel) => {
+      await useCase.execute(providerChanged('sign-in-provider-unlinked', 'gitlab', accountLabel));
+
+      expect([...deliveries.contents.values()][0]?.details).toMatchObject({
+        provider: 'gitlab',
+        accountLabel: null,
+      });
+    });
+
+    it('writes nothing when the same link is delivered again', async () => {
+      await useCase.execute(providerChanged('sign-in-provider-linked', 'github', '@cmartin'));
+
+      const again: RequestSecurityEmailOutput = await useCase.execute(
+        providerChanged('sign-in-provider-linked', 'github', '@cmartin'),
+      );
+
+      expect(again).toEqual({ outcome: 'duplicate' });
+      expect(deliveries.deliveries.size).toBe(1);
+      expect(queue.enqueued).toHaveLength(1);
+    });
+  });
 });

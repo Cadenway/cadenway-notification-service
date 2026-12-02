@@ -87,6 +87,14 @@ const consumers: Readonly<Record<string, { readonly stream: string; readonly nam
     stream: 'EVENTS',
     name: 'notification-service__request-two-step-email',
   },
+  'user.sign-in-provider-linked.v1': {
+    stream: 'EVENTS',
+    name: 'notification-service__request-sign-in-provider-linked-email',
+  },
+  'user.sign-in-provider-unlinked.v1': {
+    stream: 'EVENTS',
+    name: 'notification-service__request-sign-in-provider-unlinked-email',
+  },
 };
 
 /** Host port of NATS, fixed for the run like in tests/service-wiring.int-spec.ts. */
@@ -409,6 +417,55 @@ describe('security e-mails', () => {
     );
   }
 
+  /**
+   * Counts the messages Mailpit holds.
+   *
+   * @returns Their number.
+   */
+  async function messageCount(): Promise<number> {
+    return (await mailpit<{ readonly total: number }>('/api/v1/messages')).total;
+  }
+
+  /**
+   * Reads the e-mail of an event once its job sent it, found by its `Message-ID`, which derives
+   * from the id of its delivery.
+   *
+   * @param eventId - Id of the event.
+   * @returns The message, its headers and how many messages carry its `Message-ID`.
+   */
+  async function emailOf(eventId: string): Promise<{
+    readonly message: MailpitMessage;
+    readonly headers: Readonly<Record<string, readonly string[]>>;
+    readonly copies: number;
+  }> {
+    await waitUntilSettled(eventId);
+    const [delivery] = await deliveriesOf(eventId);
+    expect(delivery).toMatchObject({ status: 'sent', sent: true, pending: false });
+    const messageId = `${delivery?.id ?? ''}@cadenway.localhost`;
+    const found = await vi.waitFor(
+      async () => {
+        const list = await mailpit<{ readonly messages: readonly MailpitSummary[] }>(
+          '/api/v1/messages?limit=200',
+        );
+        const matching = list.messages.filter((summary) => summary.MessageID === messageId);
+        expect(matching.length).toBeGreaterThan(0);
+        return matching;
+      },
+      { timeout: 30_000, interval: 250 },
+    );
+    const [summary] = found;
+    if (summary === undefined) {
+      throw new Error(`No e-mail carries ${messageId}.`);
+    }
+    return {
+      message: await mailpit<MailpitMessage>(`/api/v1/message/${summary.ID}`),
+      headers: await mailpit<Readonly<Record<string, readonly string[]>>>(
+        `/api/v1/message/${summary.ID}/headers`,
+      ),
+      copies: found.length,
+    };
+  }
+
   beforeAll(async () => {
     natsHostPort = await freePort();
     compose(
@@ -457,6 +514,7 @@ describe('security e-mails', () => {
     vi.stubEnv('SMTP_PORT', hostPort('mailpit', '1025'));
     vi.stubEnv('MAIL_FROM', 'no-reply@cadenway.localhost');
     vi.stubEnv('WEB_APP_URL', 'http://app.cadenway.localhost');
+    vi.stubEnv('SIGN_IN_PROVIDER_EMAILS_ENABLED', 'true');
 
     const config = loadConfig(appConfigSchema);
     app = await createApplication(AppModule, {
@@ -805,7 +863,9 @@ describe('security e-mails', () => {
         '--no-ack',
       ),
     ).toBe(false);
-  });
+    // One `docker compose exec` per check, fourteen in all: longer than the default minute when the
+    // Docker host is busy.
+  }, 180_000);
 
   describe('two-step verification', () => {
     /** The name Camille Martin gives her key: an ampersand the HTML part must escape. */
@@ -835,55 +895,6 @@ describe('security e-mails', () => {
         recipient: { email: camilleMartin.email, name: camilleMartin.name },
         ...fields,
       }) as { readonly id: string; readonly occurredAt: string };
-    }
-
-    /**
-     * Counts the messages Mailpit holds.
-     *
-     * @returns Their number.
-     */
-    async function messageCount(): Promise<number> {
-      return (await mailpit<{ readonly total: number }>('/api/v1/messages')).total;
-    }
-
-    /**
-     * Reads the e-mail of an event once its job sent it, found by its `Message-ID`, which derives
-     * from the id of its delivery.
-     *
-     * @param eventId - Id of the event.
-     * @returns The message, its headers and how many messages carry its `Message-ID`.
-     */
-    async function emailOf(eventId: string): Promise<{
-      readonly message: MailpitMessage;
-      readonly headers: Readonly<Record<string, readonly string[]>>;
-      readonly copies: number;
-    }> {
-      await waitUntilSettled(eventId);
-      const [delivery] = await deliveriesOf(eventId);
-      expect(delivery).toMatchObject({ status: 'sent', sent: true, pending: false });
-      const messageId = `${delivery?.id ?? ''}@cadenway.localhost`;
-      const found = await vi.waitFor(
-        async () => {
-          const list = await mailpit<{ readonly messages: readonly MailpitSummary[] }>(
-            '/api/v1/messages?limit=200',
-          );
-          const matching = list.messages.filter((summary) => summary.MessageID === messageId);
-          expect(matching.length).toBeGreaterThan(0);
-          return matching;
-        },
-        { timeout: 30_000, interval: 250 },
-      );
-      const [summary] = found;
-      if (summary === undefined) {
-        throw new Error(`No e-mail carries ${messageId}.`);
-      }
-      return {
-        message: await mailpit<MailpitMessage>(`/api/v1/message/${summary.ID}`),
-        headers: await mailpit<Readonly<Record<string, readonly string[]>>>(
-          `/api/v1/message/${summary.ID}/headers`,
-        ),
-        copies: found.length,
-      };
     }
 
     /** The first change of the block, delivered again by a later spec. */
@@ -1042,6 +1053,176 @@ describe('security e-mails', () => {
           'new',
           '--defaults',
         ),
+      ).toBe(false);
+    });
+  });
+
+  describe('sign-in providers', () => {
+    /** The username Camille Martin's GitHub account shows, as the example of the contract. */
+    const githubLabel = '@cmartin';
+
+    /**
+     * A link of a sign-in provider of Camille Martin made or removed, as identity-service publishes
+     * it.
+     *
+     * @param name - `user.sign-in-provider-linked.v1` or `user.sign-in-provider-unlinked.v1`.
+     * @param fields - Members to change.
+     * @returns The payload.
+     */
+    function providerChanged(
+      name: 'user.sign-in-provider-linked.v1' | 'user.sign-in-provider-unlinked.v1',
+      fields: Readonly<Record<string, unknown>> = {},
+    ): { readonly id: string; readonly occurredAt: string } {
+      return issued(name, {
+        version: 10,
+        provider: 'github',
+        accountLabel: githubLabel,
+        client: firefoxOnWindows,
+        recipient: { email: camilleMartin.email, name: camilleMartin.name },
+        ...fields,
+      }) as { readonly id: string; readonly occurredAt: string };
+    }
+
+    /** The link of the first spec, delivered again by a later one. */
+    const linked = providerChanged('user.sign-in-provider-linked.v1', {
+      timeZone: 'America/New_York',
+    });
+
+    /** The deliveries of the block, which the log lines name by their ids. */
+    const providerDeliveryIds: string[] = [];
+
+    it('e-mails a link published as identity, naming the provider and its account', async () => {
+      publishAsIdentity('user.sign-in-provider-linked.v1', linked, linked.id);
+
+      const { message, headers, copies } = await emailOf(linked.id);
+      expect(copies).toBe(1);
+      expect(message.Subject).toBe('GitHub a été associé à votre compte Cadenway');
+      expect(message.To).toEqual([{ Name: camilleMartin.name, Address: camilleMartin.email }]);
+      expect(message.Text).toContain(
+        'Le compte GitHub @cmartin vient d’être associé à votre compte Cadenway : il pourra désormais servir à vous connecter.',
+      );
+      expect(message.Text).toContain('Appareil : Firefox sur Windows');
+      expect(message.Text).toContain('Adresse IP : 192.0.2.14');
+      expect(message.Text).toContain(
+        `Date : ${dateTimeLabel(new Date(linked.occurredAt), 'America/New_York', 'fr')}`,
+      );
+      expect(message.Text).toContain('Ce n’était pas vous ?');
+      expect(message.Text).toContain(
+        'Gérer les fournisseurs de connexion : http://app.cadenway.localhost/account/security',
+      );
+      expect(message.HTML).toContain('Sécurité · toujours envoyé');
+      expect(message.HTML).toContain('<strong>@cmartin</strong>');
+      // A security e-mail cannot be turned off: it offers no unsubscription.
+      expect(headers).not.toHaveProperty('List-Unsubscribe');
+      expect(headers).not.toHaveProperty('List-Unsubscribe-Post');
+      const [delivery] = await deliveriesOf(linked.id);
+      expect(delivery?.template).toBe('sign-in-provider-linked');
+      providerDeliveryIds.push(delivery?.id ?? '');
+    });
+
+    it('e-mails a removal in English for an account whose language is not French', async () => {
+      const unlinked = providerChanged('user.sign-in-provider-unlinked.v1', {
+        version: 11,
+        provider: 'google',
+        accountLabel: camilleMartin.email,
+        language: 'en-GB',
+      });
+
+      publishAsIdentity('user.sign-in-provider-unlinked.v1', unlinked, unlinked.id);
+
+      const { message, headers, copies } = await emailOf(unlinked.id);
+      expect(copies).toBe(1);
+      expect(message.Subject).toBe('Google was unlinked from your Cadenway account');
+      expect(message.To).toEqual([{ Name: camilleMartin.name, Address: camilleMartin.email }]);
+      expect(message.Text).toContain(
+        `The Google account ${camilleMartin.email} was just unlinked from your Cadenway account: it can no longer be used to sign in.`,
+      );
+      expect(message.Text).toContain('Device: Firefox on Windows');
+      expect(message.Text).toContain(
+        `Date: ${dateTimeLabel(new Date(unlinked.occurredAt), 'Europe/Paris', 'en')}`,
+      );
+      expect(message.Text).toContain('Wasn’t this you?');
+      expect(message.Text).toContain(
+        'Manage sign-in providers: http://app.cadenway.localhost/account/security',
+      );
+      expect(message.HTML).toContain('lang="en"');
+      expect(message.HTML).toContain('Security · always sent');
+      expect(headers).not.toHaveProperty('List-Unsubscribe');
+      const [delivery] = await deliveriesOf(unlinked.id);
+      expect(delivery?.template).toBe('sign-in-provider-unlinked');
+      providerDeliveryIds.push(delivery?.id ?? '');
+    });
+
+    it('works them on email.send-sign-in-provider only, a queue the previous release never claims', async () => {
+      expect(providerDeliveryIds).toHaveLength(2);
+      for (const deliveryId of providerDeliveryIds) {
+        const queues = await service()
+          .get(SystemTransactionRunner)
+          .run(async (tx) => {
+            const result = await tx.client.query(
+              `select name, state from pgboss.job where data -> 'payload' ->> 'deliveryId' = $1`,
+              [deliveryId],
+            );
+            return result.rows as readonly { readonly name: string; readonly state: string }[];
+          });
+
+        // The previous release works email.send-security and would fail every attempt of a
+        // delivery whose template it cannot read.
+        expect(queues).toEqual([{ name: 'email.send-sign-in-provider', state: 'completed' }]);
+      }
+    });
+
+    it('sends one e-mail when the same link is delivered again', async () => {
+      const before = await messageCount();
+
+      // A new Nats-Msg-Id, so the broker stores it again and the consumer receives it again.
+      publishAsIdentity('user.sign-in-provider-linked.v1', linked, randomUUID());
+      await waitUntilHandled('user.sign-in-provider-linked.v1');
+
+      expect(await messageCount()).toBe(before);
+      expect(await deliveriesOf(linked.id)).toHaveLength(1);
+      expect((await emailOf(linked.id)).copies).toBe(1);
+    });
+
+    it('never writes the provider account, an address nor the IP address in a log line', () => {
+      const written = lines.join('');
+
+      // The capture holds the lines of the two events.
+      expect(providerDeliveryIds).toHaveLength(2);
+      for (const deliveryId of providerDeliveryIds) {
+        expect(written).toContain(deliveryId);
+      }
+      expect(written).not.toContain(githubLabel);
+      expect(written).not.toContain(camilleMartin.email);
+      expect(written).not.toContain('192.0.2.14');
+    });
+
+    it('reads the links through its granted consumers only, on their own filters', () => {
+      const add = (name: string, filter: string): boolean =>
+        natsAccepts(
+          notification,
+          '--inbox-prefix',
+          '_INBOX.notification',
+          'consumer',
+          'add',
+          'EVENTS',
+          name,
+          '--pull',
+          '--filter',
+          filter,
+          '--deliver',
+          'new',
+          '--defaults',
+        );
+
+      expect(
+        add(
+          'notification-service__request-sign-in-provider-linked-email',
+          'evt.user.sign-in-provider-unlinked.v1',
+        ),
+      ).toBe(false);
+      expect(
+        add('notification-service__request-sign-in-provider-unlinked-email', 'evt.user.deleted.v1'),
       ).toBe(false);
     });
   });

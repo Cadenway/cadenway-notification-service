@@ -1,4 +1,5 @@
 import type { SecurityEmailSkipReason } from '../../../../../domain/value-objects/security-email/security-email-skip-reason.value-object.js';
+import type { SecurityEmailTemplate } from '../../../../../domain/value-objects/security-email/security-email-template.value-object.js';
 import type { SecurityEmailContent } from '../../../../models/security-email/security-email-content.model.js';
 import type { SecurityEmailDelivery } from '../../../../models/security-email/security-email-delivery.model.js';
 import type { SecurityEmailDeliveryDraft } from '../../../../models/security-email/security-email-delivery-draft.model.js';
@@ -252,6 +253,20 @@ export class InMemorySecurityEmailQueue implements SecurityEmailQueue {
    * @readonly
    */
   public readonly enqueued: string[] = [];
+
+  /**
+   * Property templates
+   *
+   * @description
+   * The template each delivery was enqueued with.
+   *
+   * @type {Map<string, SecurityEmailTemplate>}
+   * @readonly
+   */
+  public readonly templates: Map<string, SecurityEmailTemplate> = new Map<
+    string,
+    SecurityEmailTemplate
+  >();
   // #endregion
 
   // #region Methods
@@ -259,14 +274,16 @@ export class InMemorySecurityEmailQueue implements SecurityEmailQueue {
    * Method enqueue
    *
    * @description
-   * Keeps a delivery id, unless it is already queued.
+   * Keeps a delivery id and its template, unless it is already queued.
    *
    * @param {string} deliveryId - Id of the delivery.
+   * @param {SecurityEmailTemplate} template - The e-mail of the delivery.
    * @returns {Promise<void>} Settles at once.
    */
-  public enqueue(deliveryId: string): Promise<void> {
+  public enqueue(deliveryId: string, template: SecurityEmailTemplate): Promise<void> {
     if (!this.enqueued.includes(deliveryId)) {
       this.enqueued.push(deliveryId);
+      this.templates.set(deliveryId, template);
     }
     return Promise.resolve();
   }

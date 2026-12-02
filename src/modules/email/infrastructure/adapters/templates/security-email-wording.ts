@@ -1,6 +1,7 @@
 import type { SecurityEmailClient } from '../../../application/models/security-email/security-email-client.model.js';
 import type { SecurityEmailMessage } from '../../../application/models/security-email/security-email-message.model.js';
 import type { PasswordChangeMethod } from '../../../domain/value-objects/security-email/password-change-method.value-object.js';
+import type { SignInProvider } from '../../../domain/value-objects/security-email/sign-in-provider.value-object.js';
 import type { EmailLocale } from './email-locale.js';
 
 /**
@@ -178,6 +179,22 @@ const WORDS: Readonly<Record<EmailLocale, SecurityWords>> = {
  * @type {number}
  */
 const BACKUP_CODE_COUNT: number = 10;
+
+/**
+ * Constant PROVIDER_NAMES
+ *
+ * @description
+ * The name of each sign-in provider, as the sign-in screen and "Fournisseurs de connexion" write
+ * it, the same in both languages.
+ *
+ * @type {Readonly<Record<SignInProvider, string>>}
+ */
+const PROVIDER_NAMES: Readonly<Record<SignInProvider, string>> = {
+  google: 'Google',
+  github: 'GitHub',
+  microsoft: 'Microsoft',
+  gitlab: 'GitLab',
+};
 
 /**
  * Interface ZonedParts
@@ -571,6 +588,9 @@ function clientValues(
  * (`/account`), the paths of the Emails artboard and of the contracts. The two-step e-mails link
  * to `/account/security` only: the backup codes are shown once, when they are generated, so no
  * link promises to show them again. An empty `securityKeyName` makes the key e-mails name no key.
+ * The e-mails of a sign-in provider link to `/account/security` too, where "Fournisseurs de
+ * connexion" lists the links; an empty `providerName` names the provider generically and an empty
+ * `accountLabel` names no provider account.
  *
  * @param {SecurityEmailMessage} message - What the e-mail says.
  * @param {EmailLocale} locale - Language of the e-mail.
@@ -651,6 +671,14 @@ export function securityEmailContext(
       return {
         ...rows(details.client),
         securityKeyName: details.securityKeyName ?? '',
+        securityUrl: sessionsUrl,
+      };
+    case 'sign-in-provider-linked':
+    case 'sign-in-provider-unlinked':
+      return {
+        ...rows(details.client),
+        providerName: details.provider === null ? '' : PROVIDER_NAMES[details.provider],
+        accountLabel: details.accountLabel ?? '',
         securityUrl: sessionsUrl,
       };
   }

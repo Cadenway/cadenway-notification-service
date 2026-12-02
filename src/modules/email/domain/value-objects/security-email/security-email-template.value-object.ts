@@ -1,3 +1,4 @@
+import type { SignInProviderEmailTemplate } from './sign-in-provider-email-template.value-object.js';
 import type { TwoStepEmailTemplate } from './two-step-email-template.value-object.js';
 
 /**
@@ -14,9 +15,11 @@ import type { TwoStepEmailTemplate } from './two-step-email-template.value-objec
  * - `new-device`: "Nouvelle connexion", on `session.opened-on-new-device.v1`;
  * - `deletion-scheduled`: "Suppression du compte", on `user.deletion-scheduled.v1`;
  * - `deletion-cancelled`: the cancellation notice, on `user.deletion-cancelled.v1` (new copy);
- * - the `TwoStepEmailTemplate`s, one per `change` of `user.two-step-verification-changed.v1`.
+ * - the `TwoStepEmailTemplate`s, one per `change` of `user.two-step-verification-changed.v1`;
+ * - the `SignInProviderEmailTemplate`s, on `user.sign-in-provider-linked.v1` and
+ *   `user.sign-in-provider-unlinked.v1` (new copy).
  *
- * @type {'password-reset' | 'password-changed' | 'email-changed' | 'new-device' | 'deletion-scheduled' | 'deletion-cancelled' | TwoStepEmailTemplate}
+ * @type {'password-reset' | 'password-changed' | 'email-changed' | 'new-device' | 'deletion-scheduled' | 'deletion-cancelled' | TwoStepEmailTemplate | SignInProviderEmailTemplate}
  */
 export type SecurityEmailTemplate =
   | 'password-reset'
@@ -25,4 +28,5 @@ export type SecurityEmailTemplate =
   | 'new-device'
   | 'deletion-scheduled'
   | 'deletion-cancelled'
-  | TwoStepEmailTemplate;
+  | TwoStepEmailTemplate
+  | SignInProviderEmailTemplate;

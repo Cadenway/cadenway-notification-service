@@ -169,6 +169,8 @@ const TRANSLATED_TEMPLATES: readonly TranslatedTemplate[] = [
   'backup-codes-regenerated',
   'security-key-added',
   'security-key-removed',
+  'sign-in-provider-linked',
+  'sign-in-provider-unlinked',
   'organization-deletion-scheduled',
   'organization-deletion-cancelled',
   'organization-deleted',
@@ -272,8 +274,9 @@ function quotaPeriod(
  * language tag of the message is French (`fr`, `fr-*`, `emailLocaleOf`). The French copy is the
  * one of the Emails artboard of the mockup, adapted to a 6-digit code for the code e-mails; the
  * e-mails the artboard lacks (the address-change code, the notice to the previous address, the
- * cancelled deletion, the changes of the two-step verification but its activation) are new copy in
- * its style; the English copy is the source of both. The sales e-mail is English only.
+ * cancelled deletion, the changes of the two-step verification but its activation, the links of the
+ * sign-in providers) are new copy in its style; the English copy is the source of both. The sales
+ * e-mail is English only.
  */
 export class HandlebarsEmailRenderer
   implements
