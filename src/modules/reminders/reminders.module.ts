@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { z } from 'zod';
 
 import { REQUEST_REMINDER_AUTHORIZATION_QUEUE } from '../../config/job-queues.js';
+import { guardOrganizationWrites } from '../../infrastructure/persistence/guard-organization-writes.js';
 import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
 import { ReadOrganizationStatus } from '../organization-lifecycle/public/deletion/read-organization-status.js';
 import { ReadOrganizationActivity } from './application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
@@ -57,20 +58,29 @@ import { ReminderAuthorizationHandler } from './presentation/messaging/handlers/
     },
     {
       provide: DrizzleRemindersUnitOfWork,
-      inject: [TenantTransactionRunner, JobsService],
+      inject: [TenantTransactionRunner, JobsService, ReadOrganizationActivity],
       useFactory: (
         runner: TenantTransactionRunner,
         jobs: JobsService,
+        organizations: ReadOrganizationActivity,
       ): DrizzleRemindersUnitOfWork =>
-        new DrizzleRemindersUnitOfWork(runner, async (scope, reminder) => {
-          const { id, userId, scheduleVersion, remindAt } = reminder.snapshot;
-          await jobs.enqueue(
-            scope,
-            REQUEST_REMINDER_AUTHORIZATION_QUEUE,
-            { reminderId: id, userId, scheduleVersion, retryCount: 0, previousAttemptId: null },
-            { occurrenceKey: `${id}:${String(scheduleVersion)}`, startAfter: new Date(remindAt) },
-          );
-        }),
+        // The routes read the tombstone first in the transaction that writes the reminder.
+        new DrizzleRemindersUnitOfWork(
+          guardOrganizationWrites(
+            runner,
+            async (organizationId) =>
+              (await organizations.execute({ organizationId })) === 'deleted',
+          ),
+          async (scope, reminder) => {
+            const { id, userId, scheduleVersion, remindAt } = reminder.snapshot;
+            await jobs.enqueue(
+              scope,
+              REQUEST_REMINDER_AUTHORIZATION_QUEUE,
+              { reminderId: id, userId, scheduleVersion, retryCount: 0, previousAttemptId: null },
+              { occurrenceKey: `${id}:${String(scheduleVersion)}`, startAfter: new Date(remindAt) },
+            );
+          },
+        ),
     },
     {
       provide: DrizzleReminderAuthorizationUnitOfWork,

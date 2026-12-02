@@ -1,5 +1,5 @@
 {
-  "id": "be0963dd-45ac-4d2f-9259-a99230c35d6d",
+  "id": "f6e22ec7-0859-4b48-ac6f-a9586cedd2cf",
   "prevId": "76125d88-e27f-4c35-a56c-e74e952ab4d7",
   "version": "7",
   "dialect": "postgresql",
@@ -2040,6 +2040,112 @@
       },
       "isRLSEnabled": false
     },
+    "public.organization_deletion_emails": {
+      "name": "organization_deletion_emails",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurrence_key": {
+          "name": "occurrence_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_user_id": {
+          "name": "recipient_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_name": {
+          "name": "organization_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scheduled_at": {
+          "name": "scheduled_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delete_at": {
+          "name": "delete_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "organization_deletion_emails_occurrence_unique": {
+          "name": "organization_deletion_emails_occurrence_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "occurrence_key"
+          ]
+        }
+      },
+      "policies": {
+        "organization_deletion_emails_organization_isolation": {
+          "name": "organization_deletion_emails_organization_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "organization_id = nullif(current_setting('app.organization_id', true), '')::uuid or current_setting('app.system_access', true) = 'on'",
+          "withCheck": "organization_id = nullif(current_setting('app.organization_id', true), '')::uuid or current_setting('app.system_access', true) = 'on'"
+        }
+      },
+      "checkConstraints": {
+        "organization_deletion_emails_kind_check": {
+          "name": "organization_deletion_emails_kind_check",
+          "value": "\"organization_deletion_emails\".\"kind\" in ('scheduled', 'cancelled', 'deleted')"
+        },
+        "organization_deletion_emails_content_check": {
+          "name": "organization_deletion_emails_content_check",
+          "value": "(\"organization_deletion_emails\".\"kind\" = 'scheduled') = (\"organization_deletion_emails\".\"scheduled_at\" is not null and \"organization_deletion_emails\".\"delete_at\" is not null)\n        and (\"organization_deletion_emails\".\"kind\" = 'cancelled' or \"organization_deletion_emails\".\"organization_name\" is not null)"
+        },
+        "organization_deletion_emails_name_check": {
+          "name": "organization_deletion_emails_name_check",
+          "value": "\"organization_deletion_emails\".\"organization_name\" is null or char_length(\"organization_deletion_emails\".\"organization_name\") between 1 and 120"
+        },
+        "organization_deletion_emails_occurrence_key_check": {
+          "name": "organization_deletion_emails_occurrence_key_check",
+          "value": "char_length(\"organization_deletion_emails\".\"occurrence_key\") between 1 and 64"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.organization_deletion_recovery": {
       "name": "organization_deletion_recovery",
       "schema": "",
@@ -2064,6 +2170,12 @@
         },
         "scanned_at": {
           "name": "scanned_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scan_started_at": {
+          "name": "scan_started_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2194,6 +2306,28 @@
           ],
           "isUnique": false,
           "where": "\"organization_deletion_states\".\"status\" = 'deleted' and \"organization_deletion_states\".\"erased_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "organization_deletion_states_overdue_index": {
+          "name": "organization_deletion_states_overdue_index",
+          "columns": [
+            {
+              "expression": "delete_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"organization_deletion_states\".\"status\" = 'pending'",
           "concurrently": false,
           "method": "btree",
           "with": {}

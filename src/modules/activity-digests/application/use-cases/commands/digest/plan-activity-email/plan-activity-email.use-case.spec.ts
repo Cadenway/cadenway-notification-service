@@ -36,6 +36,7 @@ function fixture(inactive: Inactive = []) {
   const store = {
     lockIntakePreferences: vi.fn(),
     insertCandidates: vi.fn(),
+    listUnassignedRecipients: vi.fn(),
     listPendingCandidateOrganizations: vi
       .fn<ActivityEmailStore['listPendingCandidateOrganizations']>()
       .mockResolvedValue(['atelier-nord', 'studio-pivot']),

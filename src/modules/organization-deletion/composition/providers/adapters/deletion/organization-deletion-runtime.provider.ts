@@ -9,22 +9,28 @@ import {
   ERASE_ORGANIZATION_QUEUE,
   RECOVER_DELETED_ORGANIZATIONS_CRON,
   RECOVER_DELETED_ORGANIZATIONS_QUEUE,
+  SEND_ORGANIZATION_DELETION_EMAIL_MAX_ATTEMPTS,
   SEND_ORGANIZATION_DELETION_EMAIL_QUEUE,
 } from '../../../../../../config/job-queues.js';
 import { createNotificationRecipientReader } from '../../../../../../infrastructure/http/notification-recipient-reader.js';
+import { ResumeOrganizationDigests } from '../../../../../activity-digests/public/digest/resume-organization-digests.js';
 import { EraseActivityDigestsOrganizationData } from '../../../../../activity-digests/public/erasure/erase-activity-digests-organization-data.js';
 import { EraseInvitationEmailOrganizationData } from '../../../../../email/public/erasure/erase-invitation-email-organization-data.js';
 import { SendOrganizationDeletionEmail } from '../../../../../email/public/organization-deletion/send-organization-deletion-email.js';
 import { EraseInboxOrganizationData } from '../../../../../inbox/public/erasure/erase-inbox-organization-data.js';
 import { ApplyOrganizationDeletion } from '../../../../../organization-lifecycle/public/deletion/apply-organization-deletion.js';
+import { ListOverdueOrganizations } from '../../../../../organization-lifecycle/public/deletion/list-overdue-organizations.js';
 import { ListUnerasedOrganizations } from '../../../../../organization-lifecycle/public/deletion/list-unerased-organizations.js';
+import { ReactivateOverdueOrganization } from '../../../../../organization-lifecycle/public/deletion/reactivate-overdue-organization.js';
 import { MarkOrganizationErased } from '../../../../../organization-lifecycle/public/deletion/mark-organization-erased.js';
+import { ErasePlatformOrganizationData } from '../../../../../platform/public/erasure/erase-platform-organization-data.js';
 import { EraseQuotaAlertsOrganizationData } from '../../../../../quota-alerts/public/erasure/erase-quota-alerts-organization-data.js';
 import { EraseRemindersOrganizationData } from '../../../../../reminders/public/erasure/erase-reminders-organization-data.js';
 import { EraseSalesRequestsOrganizationData } from '../../../../../sales-requests/public/erasure/erase-sales-requests-organization-data.js';
 import type { OrganizationDataEraser } from '../../../../application/ports/outbound/erasure/erasure/organization-data-eraser.port.js';
 import type { ErasureQueue } from '../../../../application/ports/outbound/jobs/erasure/erasure-queue.port.js';
 import type { ErasureProgress } from '../../../../application/ports/outbound/lifecycle/erasure/erasure-progress.port.js';
+import type { OverduePendingOrganizations } from '../../../../application/ports/outbound/lifecycle/recovery/overdue-pending-organizations.port.js';
 import type { TombstoneRecorder } from '../../../../application/ports/outbound/transactions/recovery/tombstone-recorder.port.js';
 import { ApplyOrganizationDeletionFact } from '../../../../application/use-cases/commands/deletion/apply-organization-deletion-fact/apply-organization-deletion-fact.use-case.js';
 import { DeliverOrganizationDeletionEmail } from '../../../../application/use-cases/commands/deletion/deliver-organization-deletion-email/deliver-organization-deletion-email.use-case.js';
@@ -32,6 +38,7 @@ import { EraseOrganizationData } from '../../../../application/use-cases/command
 import { RecoverDeletedOrganizations } from '../../../../application/use-cases/commands/recovery/recover-deleted-organizations/recover-deleted-organizations.use-case.js';
 import { createOrganizationDeletedOrganizations } from '../../../../infrastructure/adapters/organization/recovery/organization-deleted-organizations.adapter.js';
 import { JobsOrganizationDeletionQueue } from '../../../../infrastructure/jobs/pg-boss/erasure/jobs-organization-deletion-queue.adapter.js';
+import { DrizzleOrganizationDeletionEmails } from '../../../../infrastructure/persistence/drizzle/repositories/deletion/drizzle-organization-deletion-emails.repository.js';
 import { DrizzleRecoveryCursor } from '../../../../infrastructure/persistence/drizzle/repositories/recovery/drizzle-recovery-cursor.repository.js';
 import { TenantOrganizationErasureUnitOfWork } from '../../../../infrastructure/persistence/drizzle/transactions/erasure/tenant-organization-erasure.unit-of-work.js';
 import { TenantOrganizationDeletionUnitOfWork } from '../../../../infrastructure/persistence/drizzle/transactions/deletion/tenant-organization-deletion.unit-of-work.js';
@@ -57,7 +64,8 @@ function inOrganization<TResult>(
 /**
  * Starts the deletion of organizations when `NOTIFICATION_ORGANIZATION_DELETION_ENABLED` is set
  * (the configuration then requires Identity, Organization and the signer), and nothing otherwise:
- * no consumer, worker or schedule, and every organization reads `active`. The workers start first,
+ * no consumer or worker, the stored recovery schedule is removed, and every organization reads
+ * `active`. The workers start first,
  * then the consumers of the three events, then the recovery, which therefore subscribes to
  * `organization.deleted.v1` before it reads its first page of tombstones.
  */
@@ -79,6 +87,10 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
     EraseInvitationEmailOrganizationData,
     EraseQuotaAlertsOrganizationData,
     EraseSalesRequestsOrganizationData,
+    ErasePlatformOrganizationData,
+    ResumeOrganizationDigests,
+    ListOverdueOrganizations,
+    ReactivateOverdueOrganization,
   ],
   useFactory: async (
     config: AppConfig,
@@ -96,6 +108,10 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
     invitations: EraseInvitationEmailOrganizationData,
     quotas: EraseQuotaAlertsOrganizationData,
     sales: EraseSalesRequestsOrganizationData,
+    platform: ErasePlatformOrganizationData,
+    digests: ResumeOrganizationDigests,
+    listOverdue: ListOverdueOrganizations,
+    reactivateOverdue: ReactivateOverdueOrganization,
   ): Promise<OnApplicationBootstrap | null> => {
     const {
       NOTIFICATION_ORGANIZATION_DELETION_ENABLED: enabled,
@@ -109,7 +125,12 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
       identityUrl === undefined ||
       privateJwk === undefined
     ) {
-      return null;
+      // A schedule stays in the database until removed: turning the flag off stops the recovery.
+      return {
+        async onApplicationBootstrap(): Promise<void> {
+          await jobs.unschedule(RECOVER_DELETED_ORGANIZATIONS_QUEUE);
+        },
+      };
     }
     const signer = await InternalTokenSigner.create({ issuer: 'notification-service', privateJwk });
     const profiles = createNotificationRecipientReader({ baseUrl: identityUrl, signer });
@@ -122,6 +143,9 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
         tenant,
         (organizationId, transition) => applyDeletion.execute({ organizationId, transition }),
         queue,
+        async (organizationId) => {
+          await digests.execute({ organizationId });
+        },
       ),
     );
     const erasureQueue: ErasureQueue = {
@@ -144,11 +168,26 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
       { name: 'invitation-email', use: invitations },
       { name: 'quota-alerts', use: quotas },
       { name: 'sales-requests', use: sales },
+      { name: 'platform', use: platform },
     ].map(({ name, use }) => ({
       name,
       eraseBatch: async (organizationId: string, limit: number) =>
         (await use.execute({ organizationId, limit })).erased,
     }));
+    const overdue: OverduePendingOrganizations = {
+      list: (deleteBefore, limit) => listOverdue.execute({ deleteBefore, limit }),
+      reactivate: (organizationId, deleteBefore) =>
+        inOrganization(organizationId, () =>
+          tenant.run(async () => {
+            const { reactivated } = await reactivateOverdue.execute({
+              organizationId,
+              deleteBefore,
+            });
+            if (reactivated) await digests.execute({ organizationId });
+            return reactivated;
+          }),
+        ),
+    };
     const recorder: TombstoneRecorder = {
       record: (tombstone) =>
         inOrganization(tombstone.organizationId, () =>
@@ -171,6 +210,7 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
       new DeliverOrganizationDeletionEmailHandler(
         jobs,
         new DeliverOrganizationDeletionEmail(
+          new DrizzleOrganizationDeletionEmails(tenant),
           {
             findCurrent: async (userId, signal) => {
               const profile = await profiles.findCurrent(userId, signal);
@@ -212,6 +252,7 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
           },
         ),
         SEND_ORGANIZATION_DELETION_EMAIL_QUEUE,
+        SEND_ORGANIZATION_DELETION_EMAIL_MAX_ATTEMPTS,
       ),
       new EraseOrganizationDataHandler(
         jobs,
@@ -232,6 +273,7 @@ export const organizationDeletionRuntimeProvider: FactoryProvider<OnApplicationB
           recorder,
           progress,
           erasureQueue,
+          overdue,
           Date.now,
         ),
         RECOVER_DELETED_ORGANIZATIONS_QUEUE,

@@ -10,7 +10,7 @@ export class DrizzleRemindersUnitOfWork implements RemindersUnitOfWork {
   // #region Constructor
   /** Binds the tenant runner and a scheduler that uses the same transaction. */
   public constructor(
-    private readonly runner: TenantTransactionRunner,
+    private readonly runner: Pick<TenantTransactionRunner, 'run'>,
     private readonly schedule: (scope: TransactionScope, reminder: Reminder) => Promise<void>,
   ) {}
   // #endregion

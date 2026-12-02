@@ -11,6 +11,7 @@ import {
 } from '../../config/job-queues.js';
 import { NotificationPreferencesModule } from '../notification-preferences/notification-preferences.module.js';
 import { IsInAppNotificationEnabled } from '../notification-preferences/public/preferences/is-in-app-notification-enabled.js';
+import { guardOrganizationWrites } from '../../infrastructure/persistence/guard-organization-writes.js';
 import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
 import { ReadOrganizationStatus } from '../organization-lifecycle/public/deletion/read-organization-status.js';
 import { ReadOrganizationActivity } from './application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
@@ -80,13 +81,21 @@ markAutomationNotificationIdempotent();
     recordBillingNoticeProvider,
     {
       provide: DrizzleInboxRecordsUnitOfWork,
-      inject: [TenantTransactionRunner, InboxDeliveryOutbox],
+      inject: [TenantTransactionRunner, InboxDeliveryOutbox, ReadOrganizationActivity],
       useFactory: (
         runner: TenantTransactionRunner,
         outbox: InboxDeliveryOutbox,
+        organizations: ReadOrganizationActivity,
       ): DrizzleInboxRecordsUnitOfWork =>
-        new DrizzleInboxRecordsUnitOfWork(runner, (scope, fact, subject) =>
-          outbox.recordCreated(scope, fact, subject),
+        // Every write of the inbox records (routes, automation and billing notices) reads the
+        // tombstone first in its transaction.
+        new DrizzleInboxRecordsUnitOfWork(
+          guardOrganizationWrites(
+            runner,
+            async (organizationId) =>
+              (await organizations.execute({ organizationId })) === 'deleted',
+          ),
+          (scope, fact, subject) => outbox.recordCreated(scope, fact, subject),
         ),
     },
     {

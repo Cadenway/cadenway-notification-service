@@ -41,10 +41,19 @@ export class RecoverDeletedOrganizationsHandler implements OnApplicationBootstra
     if (job.organizationId !== null || job.payload !== null) {
       throw new Error('Invalid deleted organizations recovery job.');
     }
-    const { pages, recovered, resumed } = await this.recover.execute({ signal: job.signal });
-    if (recovered > 0 || resumed > 0) {
+    const { pages, recovered, resumed, resumeFailures, reactivated } = await this.recover.execute({
+      signal: job.signal,
+    });
+    for (const organizationId of reactivated) {
+      // A pending deletion past its date without a tombstone: its cancellation event was missed.
       this.logger.warn(
-        { jobId: job.id, pages, recovered, resumed },
+        { jobId: job.id, organizationId },
+        'overdue organization deletion without tombstone, organization made active again',
+      );
+    }
+    if (recovered > 0 || resumed > 0 || resumeFailures > 0) {
+      this.logger.warn(
+        { jobId: job.id, pages, recovered, resumed, resumeFailures },
         'missed organization deletions recovered',
       );
     }

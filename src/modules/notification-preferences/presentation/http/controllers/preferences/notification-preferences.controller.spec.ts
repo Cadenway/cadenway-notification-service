@@ -12,7 +12,8 @@ import {
 } from '@cadenway/nest-common';
 import type { Ed25519PrivateJwk, Ed25519PublicJwk } from '@cadenway/nest-common';
 import { Reflector } from '@nestjs/core';
-import type { INestApplication } from '@nestjs/common';
+import { TenantTransactionRunner } from '@cadenway/nest-common/database';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +27,14 @@ import { NotificationPreferencesController } from './notification-preferences.co
 
 const account = '01938f6e-8a42-7d5b-b2c9-5e1f3a6d9c24';
 const path = '/internal/v1/me/notification-preferences';
+
+/** Stands in for the global database module, which the platform module's erasure depends on. */
+@Global()
+@Module({
+  providers: [{ provide: TenantTransactionRunner, useValue: {} }],
+  exports: [TenantTransactionRunner],
+})
+class DatabaseStubModule {}
 
 describe('NotificationPreferencesController', () => {
   let app: INestApplication;
@@ -54,7 +63,7 @@ describe('NotificationPreferencesController', () => {
       trustedIssuers: { 'api-gateway': [publicKey], 'other-service': [publicKey] },
     });
     const module = await Test.createTestingModule({
-      imports: [PlatformModule],
+      imports: [DatabaseStubModule, PlatformModule],
       controllers: [NotificationPreferencesController],
       providers: [
         { provide: GetNotificationPreferences, useValue: { execute: get } },

@@ -8,6 +8,9 @@ export interface OrganizationDeletionDirectory {
     readonly { readonly organizationId: string; readonly status: 'pending' | 'deleted' }[]
   >;
 
+  /** Organizations still pending whose deletion was due before an instant (epoch milliseconds). */
+  listOverduePending(deleteBefore: number, limit: number): Promise<readonly string[]>;
+
   /** Tombstones deleted before an instant (epoch milliseconds) whose erasure is not recorded. */
   listUnerased(deletedBefore: number, limit: number): Promise<readonly string[]>;
   // #endregion

@@ -20,7 +20,7 @@ export class DrizzleInboxRecordsUnitOfWork {
   // #region Constructor
   /** Binds the shared runner and its transaction-aware outbox writer. */
   public constructor(
-    private readonly runner: TenantTransactionRunner,
+    private readonly runner: Pick<TenantTransactionRunner, 'run'>,
     private readonly writeFact: FactWriter,
   ) {}
   // #endregion

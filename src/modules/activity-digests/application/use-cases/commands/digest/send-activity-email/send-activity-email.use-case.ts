@@ -16,6 +16,12 @@ interface ClaimedDelivery {
 
   /** Organizations whose deletion is pending: their items go back to planning, unsettled. */
   readonly held: readonly string[];
+
+  /** Organizations of the items the e-mail counts, checked again just before it leaves. */
+  readonly counted: readonly string[];
+
+  /** Cadence of the occurrence: an individual one is reopened when its item is held. */
+  readonly cadence: 'each' | 'daily' | 'weekly';
   // #endregion
 }
 
@@ -74,7 +80,7 @@ export class SendActivityEmail {
       this.claim(store, input, recipient.version),
     );
     if (delivery === null) return 'pending';
-    const { leaseId, count, validUntil, held } = delivery;
+    const { leaseId, count, validUntil, held, counted, cadence } = delivery;
     try {
       signal?.throwIfAborted();
       if (count > 0) {
@@ -82,16 +88,24 @@ export class SendActivityEmail {
         const current = await this.recipients.findCurrent(userId);
         signal?.throwIfAborted();
         if (current === null) {
-          return (await this.complete(input, leaseId, held)) ? 'empty' : 'pending';
+          return (await this.complete(input, leaseId, held, cadence)) ? 'empty' : 'pending';
         }
         if (!sameRecipient(recipient, current)) {
           await this.work.runAccount(userId, (store) => this.replan(store, input, leaseId));
           return 'pending';
         }
         if (this.clock() >= validUntil) return 'pending';
+        // An organization whose deletion was scheduled, or which was deleted, since the claim:
+        // nothing leaves, and the occurrence is planned again without its items.
+        const stopped = await this.work.runAccount(userId, async (store) => {
+          if ((await this.organizations.listInactive(counted)).length === 0) return false;
+          await this.replan(store, input, leaseId);
+          return true;
+        });
+        if (stopped) return 'pending';
         await this.email.send({ occurrenceId, recipient: current, count, validUntil });
       }
-      const finished = await this.complete(input, leaseId, held);
+      const finished = await this.complete(input, leaseId, held, cadence);
       if (!finished) throw new Error('Activity delivery lease was lost.');
       return count === 0 ? 'empty' : 'sent';
     } finally {
@@ -138,6 +152,7 @@ export class SendActivityEmail {
     const now = this.clock();
     let permitDeadline = Number.POSITIVE_INFINITY;
     let count = 0;
+    const counted = new Set<string>();
     for (const { organizationId, recipientId: owner, kind, outcome, validUntil } of decisions) {
       if (owner.toLowerCase() !== recipientId) {
         throw new Error('Activity decision does not match the requested account.');
@@ -155,6 +170,7 @@ export class SendActivityEmail {
       }
       permitDeadline = Math.min(permitDeadline, validUntil);
       count += 1;
+      counted.add(organizationId.toLowerCase());
     }
     const lease = await store.claim(userId, occurrenceId, generation);
     if (!Number.isSafeInteger(lease.validUntil)) {
@@ -165,6 +181,8 @@ export class SendActivityEmail {
       count,
       validUntil: Math.min(lease.validUntil, permitDeadline),
       held,
+      counted: [...counted],
+      cadence: occurrence.cadence,
     };
   }
 
@@ -182,15 +200,26 @@ export class SendActivityEmail {
   /**
    * Records the result only while the same generation and lease still own it. The items held for
    * a pending deletion are first detached from the occurrence, so its completion does not settle
-   * them, and the account is planned again; a lost lease rolls the detachment back.
+   * them, and the account is planned again; a lost lease rolls the detachment back. An individual
+   * occurrence whose only item is held is superseded instead of completed, so planning reopens it
+   * once the deletion is cancelled.
    */
   private async complete(
-    { userId, occurrenceId, generation }: SendActivityEmailInput,
+    input: SendActivityEmailInput,
     leaseId: string,
     held: readonly string[],
+    cadence: ClaimedDelivery['cadence'],
   ): Promise<boolean> {
+    const { userId, occurrenceId, generation } = input;
     try {
       return await this.work.runAccount(userId, async (store) => {
+        if (held.length > 0 && cadence === 'each') {
+          if (!(await store.supersede(userId, occurrenceId, generation, leaseId))) {
+            throw new ActivityLeaseLost();
+          }
+          await store.enqueuePlan(userId, this.clock());
+          return true;
+        }
         if (held.length > 0) {
           await store.releaseCandidates(userId, occurrenceId, generation, held);
         }

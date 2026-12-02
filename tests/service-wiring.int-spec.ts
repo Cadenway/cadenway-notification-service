@@ -128,6 +128,7 @@ const serviceTables = [
   'inbox_notifications',
   'invitation_email_deliveries',
   'notification_preferences',
+  'organization_deletion_emails',
   'organization_deletion_recovery',
   'organization_deletion_states',
   'outbox_events',
@@ -1008,6 +1009,11 @@ describe('notification-service wiring', () => {
       { relname: 'invitation_email_deliveries', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'notification_preferences', relrowsecurity: true, relforcerowsecurity: true },
       {
+        relname: 'organization_deletion_emails',
+        relrowsecurity: true,
+        relforcerowsecurity: true,
+      },
+      {
         relname: 'organization_deletion_recovery',
         relrowsecurity: true,
         relforcerowsecurity: true,
@@ -1075,6 +1081,10 @@ describe('notification-service wiring', () => {
       {
         tablename: 'notification_preferences',
         policyname: 'notification_preferences_system_access',
+      },
+      {
+        tablename: 'organization_deletion_emails',
+        policyname: 'organization_deletion_emails_organization_isolation',
       },
       {
         tablename: 'organization_deletion_recovery',

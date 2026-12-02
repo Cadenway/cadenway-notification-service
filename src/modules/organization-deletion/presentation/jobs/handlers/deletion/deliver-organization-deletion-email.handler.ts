@@ -4,38 +4,16 @@ import { Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 import { z } from 'zod';
 
-import type { OrganizationDeletionEmail } from '../../../../application/models/deletion/organization-deletion-email.model.js';
 import type { DeliverOrganizationDeletionEmail } from '../../../../application/use-cases/commands/deletion/deliver-organization-deletion-email/deliver-organization-deletion-email.use-case.js';
 
-/** Organization name as the contract bounds it. */
-const organizationName = z.string().min(1).max(120);
-
-/** The payload of a job, as the unit of work enqueues it, read again after its JSON round trip. */
-const emailSchema: z.ZodType<OrganizationDeletionEmail> = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('scheduled'),
-    recipientUserId: z.uuid(),
-    organizationName,
-    scheduledAt: z.number().int(),
-    deleteAt: z.number().int(),
-  }),
-  z.strictObject({
-    kind: z.literal('cancelled'),
-    recipientUserId: z.uuid(),
-    organizationName: organizationName.nullable(),
-  }),
-  z.strictObject({
-    kind: z.literal('deleted'),
-    recipientUserId: z.uuid(),
-    organizationName,
-  }),
-]);
+/** The payload of a job: the id of the staged content, nothing else. */
+const payloadSchema = z.strictObject({ emailId: z.uuid() });
 
 /**
  * Works `organization-deletion.send-email`, one job per e-mail of the deletion of an organization,
  * in the organization context of the job. Identity or SMTP failures fail the attempt, retried with
- * backoff; the last one moves the job to its dead-letter queue, which holds no address. Logs carry
- * ids and the step only.
+ * backoff; the last one discards the staged content and moves the job to its dead-letter queue,
+ * which holds the id only. Logs carry ids only.
  */
 export class DeliverOrganizationDeletionEmailHandler implements OnApplicationBootstrap {
   // #region Properties
@@ -44,11 +22,12 @@ export class DeliverOrganizationDeletionEmailHandler implements OnApplicationBoo
   // #endregion
 
   // #region Constructor
-  /** Binds the worker registry, the use case and the queue name. */
+  /** Binds the worker registry, the use case, the queue name and its attempts. */
   public constructor(
     private readonly jobs: Pick<JobsService, 'work'>,
     private readonly deliver: Pick<DeliverOrganizationDeletionEmail, 'execute'>,
     private readonly queueName: string,
+    private readonly maxAttempts: number,
   ) {}
   // #endregion
 
@@ -65,8 +44,8 @@ export class DeliverOrganizationDeletionEmailHandler implements OnApplicationBoo
    */
   public async handle(job: Job): Promise<void> {
     const organizationId = z.uuid().safeParse(job.organizationId);
-    const email = emailSchema.safeParse(job.payload);
-    if (!organizationId.success || !email.success) {
+    const payload = payloadSchema.safeParse(job.payload);
+    if (!organizationId.success || !payload.success) {
       throw new Error('Invalid organization deletion e-mail job.');
     }
     const outcome = await runWithOrganizationContext(
@@ -76,13 +55,20 @@ export class DeliverOrganizationDeletionEmailHandler implements OnApplicationBoo
         role: null,
         scopes: [],
       },
-      () => this.deliver.execute({ sendId: job.id, email: email.data, signal: job.signal }),
+      () =>
+        this.deliver.execute({
+          organizationId: organizationId.data,
+          emailId: payload.data.emailId,
+          sendId: job.id,
+          lastAttempt: job.attempt >= this.maxAttempts,
+          signal: job.signal,
+        }),
     );
     this.logger.log(
       {
         jobId: job.id,
         organizationId: organizationId.data,
-        step: email.data.kind,
+        emailId: payload.data.emailId,
         outcome,
       },
       'organization deletion e-mail handled',

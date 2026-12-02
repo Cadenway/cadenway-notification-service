@@ -96,6 +96,11 @@ transaction, under the lock that orders it with the tombstone.
   unread badge and preserves its read timestamp. A repeat with a current or absent precondition
   preserves the version. Cursors belong to the caller, organization and filter.
 
+- With `NOTIFICATION_ORGANIZATION_DELETION_ENABLED`, every transaction of the inbox records (routes, automation and billing notices) that may write
+  for an organization reads its deletion status first, under the lock ordered with the tombstone,
+  and answers `404 organization.not-found` for an organization deleted for good, so a request in
+  flight when the tombstone commits writes nothing after the erasure.
+
 ## Transactions
 
 Record the inbox effect, source-event deduplication and outbox fact in the same tenant transaction.

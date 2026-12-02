@@ -22,6 +22,7 @@ import {
 } from '@cadenway/contracts/validators/internal/organization-service';
 import {
   createApplication,
+  InternalTokenSigner,
   InternalTokenVerifier,
   loadConfig,
   runWithOrganizationContext,
@@ -30,6 +31,7 @@ import {
 import { SystemTransactionRunner, TenantTransactionRunner } from '@cadenway/nest-common/database';
 import { JobsService } from '@cadenway/nest-jobs';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -202,6 +204,7 @@ describe('deletion of an organization', () => {
   let notification: NestExpressApplication | undefined;
   let mailpitUrl = '';
   let composeStarted = false;
+  let gatewaySigner: InternalTokenSigner | undefined;
 
   function app(): NestExpressApplication {
     if (notification === undefined) throw new Error('Notification did not start.');
@@ -299,6 +302,11 @@ describe('deletion of an organization', () => {
 
   beforeAll(async () => {
     const notificationKey = notificationIdentityTestKey();
+    const gatewayKey = notificationIdentityTestKey();
+    gatewaySigner = await InternalTokenSigner.create({
+      issuer: 'api-gateway',
+      privateJwk: gatewayKey,
+    });
     const identityVerifier = await InternalTokenVerifier.create({
       audience: 'identity-service',
       trustedIssuers: { 'notification-service': [publicKeyOf(notificationKey)] },
@@ -359,7 +367,7 @@ describe('deletion of an organization', () => {
       NATS_PASSWORD: 'notification',
       INTERNAL_TOKEN_AUDIENCE: 'notification-service',
       INTERNAL_TOKEN_TRUSTED_ISSUERS: JSON.stringify({
-        'api-gateway': [publicKeyOf(notificationIdentityTestKey())],
+        'api-gateway': [publicKeyOf(gatewayKey)],
       }),
       INTERNAL_TOKEN_PRIVATE_JWK: JSON.stringify(notificationKey),
       IDENTITY_SERVICE_URL: `http://127.0.0.1:${String(address.port)}`,
@@ -607,6 +615,20 @@ describe('deletion of an organization', () => {
     expect(await stateOf(organizationId)).toMatchObject({ status: 'deleted' });
     expect(await tenantRows(organizationId)).toBe(0);
 
+    // A request in flight when the tombstone committed writes nothing: the route answers 404.
+    if (gatewaySigner === undefined) throw new Error('The gateway signer is missing.');
+    const token = await gatewaySigner.sign('notification-service', {
+      actor: { type: 'user', id: owner.id },
+      organizationId,
+    });
+    const refused = await request(app().getHttpServer())
+      .put(`/internal/v1/tasks/${randomUUID()}/reminder`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ remindAt: new Date(Date.now() + 3_600_000).toISOString(), note: null });
+    expect(refused.status).toBe(404);
+    expect(refused.body).toMatchObject({ code: 'organization.not-found' });
+    expect(await tenantRows(organizationId)).toBe(0);
+
     const mails = await vi.waitFor(async () => {
       const received = await mailsTo(owner.email);
       expect(received.map(({ Subject }) => Subject).sort()).toEqual([
@@ -618,6 +640,16 @@ describe('deletion of an organization', () => {
     expect(
       mails.find(({ Subject }) => Subject === 'Your organization was deleted')?.Text,
     ).toContain('the organization Atelier Nord and its data were permanently deleted');
+
+    // The content of the e-mails (the organization name) is discarded once they left.
+    await vi.waitFor(async () => {
+      const staged = await inTenant(organizationId, (query) =>
+        query('select id from organization_deletion_emails where organization_id = $1', [
+          organizationId,
+        ]),
+      );
+      expect(staged.rows).toEqual([]);
+    }, WAIT);
   });
 
   it('recovers a missed deletion from the export once, and resumes an unfinished erasure', async () => {

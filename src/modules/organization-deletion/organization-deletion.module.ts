@@ -4,6 +4,7 @@ import { ActivityDigestsModule } from '../activity-digests/activity-digests.modu
 import { EmailModule } from '../email/email.module.js';
 import { InboxModule } from '../inbox/inbox.module.js';
 import { OrganizationLifecycleModule } from '../organization-lifecycle/organization-lifecycle.module.js';
+import { PlatformModule } from '../platform/platform.module.js';
 import { QuotaAlertsModule } from '../quota-alerts/quota-alerts.module.js';
 import { RemindersModule } from '../reminders/reminders.module.js';
 import { SalesRequestsModule } from '../sales-requests/sales-requests.module.js';
@@ -23,6 +24,7 @@ import { organizationDeletionRuntimeProvider } from './composition/providers/ada
     ActivityDigestsModule,
     QuotaAlertsModule,
     SalesRequestsModule,
+    PlatformModule,
   ],
   providers: [organizationDeletionRuntimeProvider],
 })

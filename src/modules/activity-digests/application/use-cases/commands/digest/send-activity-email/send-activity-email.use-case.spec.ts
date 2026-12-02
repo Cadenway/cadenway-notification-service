@@ -79,10 +79,20 @@ function fixture(
       .mockResolvedValue(recipient),
   };
   const email = { send: vi.fn().mockResolvedValue(undefined) };
+  const organizations = {
+    listInactive: vi
+      .fn<
+        (
+          ids: readonly string[],
+        ) => Promise<readonly { organizationId: string; status: 'pending' | 'deleted' }[]>
+      >()
+      .mockImplementation((ids) =>
+        Promise.resolve(inactive.filter(({ organizationId }) => ids.includes(organizationId))),
+      ),
+  };
   return {
-    useCase: new SendActivityEmail(recipients, work, email, clock, {
-      listInactive: () => Promise.resolve(inactive),
-    }),
+    useCase: new SendActivityEmail(recipients, work, email, clock, organizations),
+    organizations,
     store,
     recipients,
     email,
@@ -158,6 +168,40 @@ describe('SendActivityEmail', () => {
     expect(store.releaseCandidates.mock.invocationCallOrder[0]).toBeLessThan(
       store.finish.mock.invocationCallOrder[0] ?? 0,
     );
+    expect(store.enqueuePlan).toHaveBeenCalledExactlyOnceWith('ines', 100);
+  });
+
+  it('sends nothing when the deletion of a counted organization was scheduled since the claim', async () => {
+    const { useCase, store, email, organizations } = fixture();
+    organizations.listInactive
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ organizationId: 'atelier-nord', status: 'pending' }]);
+
+    expect(await useCase.execute(input)).toBe('pending');
+    expect(organizations.listInactive).toHaveBeenLastCalledWith(['atelier-nord']);
+    expect(email.send).not.toHaveBeenCalled();
+    expect(store.supersede).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, 'lease');
+    expect(store.finish).not.toHaveBeenCalled();
+  });
+
+  it('reopens an individual occurrence whose only item waits for a pending deletion', async () => {
+    const { useCase, store, email } = fixture(
+      () => 100,
+      [{ organizationId: 'atelier-nord', status: 'pending' }],
+    );
+    store.lockDueOccurrence.mockResolvedValue({
+      occurrenceId: 'occurrence',
+      generation: 1,
+      recipientId: 'ines',
+      profileVersion: 3,
+      cadence: 'each',
+    });
+    store.readPreferences.mockResolvedValue({ ...preferences, cadence: 'each' });
+
+    expect(await useCase.execute(input)).toBe('empty');
+    expect(email.send).not.toHaveBeenCalled();
+    expect(store.supersede).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, 'lease');
+    expect(store.finish).not.toHaveBeenCalled();
     expect(store.enqueuePlan).toHaveBeenCalledExactlyOnceWith('ines', 100);
   });
 

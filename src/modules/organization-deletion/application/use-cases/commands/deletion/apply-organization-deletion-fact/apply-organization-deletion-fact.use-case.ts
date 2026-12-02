@@ -8,7 +8,8 @@ import type { ApplyOrganizationDeletionFactOutput } from './apply-organization-d
  *
  * - a scheduling newer than the applied `deletionSequence` pauses the reminders and digests (the
  *   status every module reads) and e-mails the owner, once per deletion;
- * - a newer cancellation starts them again and e-mails the owner, once per deletion;
+ * - a newer cancellation starts them again, plans at once the digests it held, and e-mails the
+ *   owner, once per deletion;
  * - the final deletion, whatever the sequence, writes the tombstone, e-mails the owner once per
  *   organization and stages the erasure;
  * - an older fact changes nothing and sends nothing; any fact after the tombstone is dropped.
@@ -43,6 +44,7 @@ export class ApplyOrganizationDeletionFact {
           }
           break;
         case 'cancelled':
+          await store.resumeActivity();
           if (recipientUserId !== null) {
             await store.stageEmail(`${fact.deletionId}:cancelled`, {
               kind: 'cancelled',

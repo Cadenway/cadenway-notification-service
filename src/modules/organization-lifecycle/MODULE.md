@@ -10,14 +10,16 @@ deletion itself (organization-service).
 
 ## Public entry points
 
-| Entry point                                   | Consumers                                                                                      |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `organization-lifecycle.module`               | activity-digests, email, inbox, organization-deletion, quota-alerts, reminders, sales-requests |
-| `public/deletion/apply-organization-deletion` | organization-deletion                                                                          |
-| `public/deletion/mark-organization-erased`    | organization-deletion                                                                          |
-| `public/deletion/list-unerased-organizations` | organization-deletion                                                                          |
-| `public/deletion/read-organization-status`    | activity-digests, email, inbox, quota-alerts, reminders, sales-requests                        |
-| `public/deletion/list-inactive-organizations` | activity-digests                                                                               |
+| Entry point                                       | Consumers                                                                                      |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `organization-lifecycle.module`                   | activity-digests, email, inbox, organization-deletion, quota-alerts, reminders, sales-requests |
+| `public/deletion/apply-organization-deletion`     | organization-deletion                                                                          |
+| `public/deletion/mark-organization-erased`        | organization-deletion                                                                          |
+| `public/deletion/list-unerased-organizations`     | organization-deletion                                                                          |
+| `public/deletion/list-overdue-organizations`      | organization-deletion                                                                          |
+| `public/deletion/reactivate-overdue-organization` | organization-deletion                                                                          |
+| `public/deletion/read-organization-status`        | activity-digests, email, inbox, quota-alerts, reminders, sales-requests                        |
+| `public/deletion/list-inactive-organizations`     | activity-digests                                                                               |
 
 ## Owned tables
 
@@ -53,6 +55,11 @@ None: organization deletion applies the events through `ApplyOrganizationDeletio
   tenant transaction it writes in, so nothing it admits survives the erasure.
 - While `NOTIFICATION_ORGANIZATION_DELETION_ENABLED` is off, every organization reads `active` and
   nothing is read or locked.
+
+- `ReactivateOverdueOrganization` makes a pending organization `active` again, under its exclusive
+  lock, when its `deleteAt` is before the instant the caller gives; it keeps the applied sequence,
+  so a later fact still applies by it and the final deletion still wins. A partial index on the
+  pending `delete_at` serves `ListOverdueOrganizations`.
 
 ## Transactions
 

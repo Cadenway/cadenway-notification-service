@@ -38,6 +38,19 @@ export class DrizzleOrganizationDeletionDirectory implements OrganizationDeletio
     });
   }
 
+  /** The pending organizations whose deletion was due before the instant, oldest first. */
+  public listOverduePending(deleteBefore: number, limit: number): Promise<readonly string[]> {
+    return this.system.run(async (scope) => {
+      const rows = await scope.db
+        .select({ organizationId: states.organizationId })
+        .from(states)
+        .where(and(eq(states.status, 'pending'), lt(states.deleteAt, new Date(deleteBefore))))
+        .orderBy(asc(states.deleteAt), asc(states.organizationId))
+        .limit(limit);
+      return rows.map(({ organizationId }) => organizationId.toLowerCase());
+    });
+  }
+
   /** The oldest tombstones deleted before the instant whose erasure is not recorded. */
   public listUnerased(deletedBefore: number, limit: number): Promise<readonly string[]> {
     return this.system.run(async (scope) => {

@@ -23,6 +23,7 @@ export class TenantOrganizationDeletionUnitOfWork implements OrganizationDeletio
       fact: OrganizationDeletionFact,
     ) => ReturnType<OrganizationDeletionStore['apply']>,
     private readonly queue: JobsOrganizationDeletionQueue,
+    private readonly resumeDigests: (organizationId: string) => Promise<void>,
   ) {}
   // #endregion
 
@@ -43,6 +44,7 @@ export class TenantOrganizationDeletionUnitOfWork implements OrganizationDeletio
         apply: (fact) => this.applyFact(organizationId, fact),
         stageEmail: (occurrenceKey, email) => this.queue.stageEmail(scope, occurrenceKey, email),
         stageErasure: () => this.queue.stageErasure(scope, INITIAL_ERASURE_CHAIN, 1),
+        resumeActivity: () => this.resumeDigests(organizationId),
       });
     });
   }

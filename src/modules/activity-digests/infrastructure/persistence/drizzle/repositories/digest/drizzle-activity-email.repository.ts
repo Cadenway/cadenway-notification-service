@@ -83,6 +83,26 @@ export class DrizzleActivityEmail implements ActivityEmailStore {
     return this.bindings.readPreferences(this.scope.transaction, this.scope.requireAccount(userId));
   }
 
+  /** Reads the distinct accounts with unassigned candidates of the tenant. */
+  public async listUnassignedRecipients(
+    organizationId: string,
+    limit: number,
+  ): Promise<readonly string[]> {
+    const tenantId = this.scope.requireTenant(organizationId);
+    const rows = await this.scope.transaction.db
+      .selectDistinct({ recipientId: candidates.recipientId })
+      .from(candidates)
+      .where(
+        and(
+          eq(candidates.organizationId, tenantId),
+          isNull(candidates.occurrenceId),
+          isNull(candidates.settledAt),
+        ),
+      )
+      .limit(limit);
+    return rows.map(({ recipientId }) => recipientId.toLowerCase());
+  }
+
   /** Reads the distinct organizations of the account's unassigned candidates. */
   public async listPendingCandidateOrganizations(userId: string): Promise<readonly string[]> {
     const recipientId = this.scope.requireAccount(userId);

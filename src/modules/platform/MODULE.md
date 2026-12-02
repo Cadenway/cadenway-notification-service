@@ -9,14 +9,20 @@ Gives the tables of the service kit their place in this service's own migrations
   `@cadenway/nest-messaging/outbox/schema`;
 - `idempotency_keys`, defined by `@cadenway/nest-common/database`.
 
-It holds no business rule, no use case, no route and no handler, and never will: product data and
-its rules belong to the business modules. The definition and the behavior of the tables belong to
+It holds no business rule, no route and no handler: product data and its rules belong to the
+business modules. Its one use case erases, for the deletion of an organization, the outbox rows of
+that organization that will never be relayed again. The definition and the behavior of the tables belong to
 the kit, through `DatabaseModule`, `MessagingModule` and `OutboxModule` registered in
 `src/app.module.ts`.
 
 ## Public entry points
 
-None. The globally registered HTTP interceptor maps recognized database availability failures to
+| Entry point                                       | Consumers             |
+| ------------------------------------------------- | --------------------- |
+| `platform.module`                                 | organization-deletion |
+| `public/erasure/erase-platform-organization-data` | organization-deletion |
+
+The globally registered HTTP interceptor maps recognized database availability failures to
 the owner-state problem. The kit reads and writes platform tables through its transaction runners.
 
 ## Owned tables
@@ -56,6 +62,9 @@ consumed, through the PostgreSQL deduplicator of `OutboxModule`: today the handl
 - Row-level security is enabled and forced on `outbox_events`, `event_versions` and
   `idempotency_keys`; `processed_events` has none.
 - Only a migration, run by the migrator role, changes their structure.
+- The erasure of a deleted organization deletes its `sent` and `failed` outbox rows in batches,
+  in its tenant transaction, and keeps its `pending` rows for the relay. The outbox has no index on
+  the organization: the relay purges sent rows after 7 days, which bounds the scan.
 
 ## Transactions
 

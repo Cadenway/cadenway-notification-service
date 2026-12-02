@@ -211,11 +211,13 @@ export const ERASE_SALES_REQUESTS_CRON: string = '0 * * * *';
 
 /**
  * Sends one e-mail of the deletion of an organization to its owner (scheduled, cancelled or
- * deleted). The payload carries the step, the owner's account id, the organization name and the
- * dates, never an address; it is enqueued in the tenant transaction that applies the step, with an
- * occurrence key per deletion and step.
+ * deleted). The payload is the id of its row in `organization_deletion_emails`, which is also the
+ * occurrence key, enqueued in the tenant transaction that applies the step.
  */
 export const SEND_ORGANIZATION_DELETION_EMAIL_QUEUE: string = 'organization-deletion.send-email';
+
+/** Attempts a deletion e-mail gets, the first one included: `retryLimit + 1` of its queue. */
+export const SEND_ORGANIZATION_DELETION_EMAIL_MAX_ATTEMPTS: number = 5;
 
 /**
  * Erases, in bounded batches, the data every module keeps of an organization deleted for good. The
@@ -484,7 +486,7 @@ export const jobQueues: readonly JobQueueDeclaration[] = [
   },
   {
     name: SEND_ORGANIZATION_DELETION_EMAIL_QUEUE,
-    retryLimit: 4,
+    retryLimit: SEND_ORGANIZATION_DELETION_EMAIL_MAX_ATTEMPTS - 1,
     retryDelaySeconds: 30,
     retryBackoff: true,
     retryDelayMaxSeconds: 600,

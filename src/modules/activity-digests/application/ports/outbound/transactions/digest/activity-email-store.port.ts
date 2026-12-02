@@ -23,6 +23,9 @@ export interface ActivityEmailStore {
   /** Lock account preferences and the scheduling state in the current transaction. */
   lockPreferences(userId: string): Promise<ActivityEmailPreferences>;
 
+  /** The accounts with unassigned candidates of the organization, at most limit. */
+  listUnassignedRecipients(organizationId: string, limit: number): Promise<readonly string[]>;
+
   /** The organizations of the account's unassigned candidates, at most 1,000. */
   listPendingCandidateOrganizations(userId: string): Promise<readonly string[]>;
 

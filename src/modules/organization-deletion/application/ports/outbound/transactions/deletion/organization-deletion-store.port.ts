@@ -16,6 +16,12 @@ export interface OrganizationDeletionStore {
   /** Stages the e-mail job, once per occurrence key. */
   stageEmail(occurrenceKey: string, email: OrganizationDeletionEmail): Promise<void>;
 
+  /**
+   * Plans again the accounts whose digest items of the organization waited for the deletion, at
+   * its cancellation (activity digests).
+   */
+  resumeActivity(): Promise<void>;
+
   /** Stages the first round of the erasure of the organization. */
   stageErasure(): Promise<void>;
   // #endregion

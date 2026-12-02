@@ -18,10 +18,12 @@ const atelierNord: DeletedOrganizationTombstone = {
   ownerUserId: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
   organizationName: 'Atelier Nord',
 };
+const forgottenOrganization = '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b99';
 const now = Date.parse('2026-12-02T10:00:00Z');
 const day = 24 * 60 * 60_000;
 
 type Page = Awaited<ReturnType<DeletedOrganizationsReader['readPage']>>;
+type Kept = Awaited<ReturnType<RecoveryCursorStore['read']>>;
 
 /** A page of the export. */
 function page(items: readonly DeletedOrganizationTombstone[], nextCursor: string | null): Page {
@@ -30,7 +32,7 @@ function page(items: readonly DeletedOrganizationTombstone[], nextCursor: string
 
 function setup(
   pages: ReadonlyMap<string | null, Page>,
-  kept: Awaited<ReturnType<RecoveryCursorStore['read']>>,
+  kept: Kept,
   applied: ReadonlySet<string> = new Set(),
 ) {
   const readPage = vi.fn<DeletedOrganizationsReader['readPage']>((cursor) => {
@@ -53,29 +55,39 @@ function setup(
   const resumeErasure = vi
     .fn<(organizationId: string, chain: string) => Promise<void>>()
     .mockResolvedValue();
+  const overdue = {
+    list: vi
+      .fn<(deleteBefore: number, limit: number) => Promise<readonly string[]>>()
+      .mockResolvedValue([]),
+    reactivate: vi
+      .fn<(organizationId: string, deleteBefore: number) => Promise<boolean>>()
+      .mockResolvedValue(true),
+  };
   return {
     readPage,
     cursors,
     record,
     listUnerased,
     resumeErasure,
+    overdue,
     useCase: new RecoverDeletedOrganizations(
       { readPage },
       cursors,
       { record },
       { listUnerased },
       { resumeErasure },
+      overdue,
       () => now,
     ),
   };
 }
 
 const signal = new AbortController().signal;
-const recentScan = { scanCursor: null, scannedAt: now - 60_000 };
+const recentScan = { scanCursor: null, scannedAt: now - 60_000, scanStartedAt: null };
 
 describe('RecoverDeletedOrganizations', () => {
   it('applies every tombstone from the kept cursor and keeps the cursor of each next page', async () => {
-    const { useCase, readPage, cursors, record } = setup(
+    const { useCase, readPage, cursors, record, overdue } = setup(
       new Map([
         ['c1', page([studioPivot], 'c2')],
         ['c2', page([atelierNord], null)],
@@ -88,6 +100,8 @@ describe('RecoverDeletedOrganizations', () => {
       pages: 2,
       recovered: 1,
       resumed: 1,
+      resumeFailures: 0,
+      reactivated: [],
     });
 
     expect(readPage.mock.calls.map(([cursor]) => cursor)).toEqual(['c1', 'c2']);
@@ -98,6 +112,8 @@ describe('RecoverDeletedOrganizations', () => {
     // The last page is read again by the next run: its cursor is the one kept.
     expect(cursors.saveCursor).toHaveBeenCalledExactlyOnceWith('c2');
     expect(cursors.saveScan).not.toHaveBeenCalled();
+    // A scan that did not start from the first page proves nothing about overdue deletions.
+    expect(overdue.list).not.toHaveBeenCalled();
   });
 
   it('resumes the unfinished erasures first, even when the export is unavailable', async () => {
@@ -115,6 +131,21 @@ describe('RecoverDeletedOrganizations', () => {
     );
   });
 
+  it('keeps resuming the other erasures when one cannot be enqueued', async () => {
+    const { useCase, listUnerased, resumeErasure } = setup(new Map([['c1', page([], null)]]), {
+      cursor: 'c1',
+      ...recentScan,
+    });
+    listUnerased.mockResolvedValue([studioPivot.organizationId, atelierNord.organizationId]);
+    resumeErasure.mockRejectedValueOnce(new Error('database')).mockResolvedValueOnce();
+
+    await expect(useCase.execute({ signal })).resolves.toMatchObject({
+      resumed: 1,
+      resumeFailures: 1,
+    });
+    expect(resumeErasure).toHaveBeenCalledTimes(2);
+  });
+
   it('starts again from the first page when organization-service refuses the kept cursor', async () => {
     const { useCase, readPage, cursors } = setup(
       new Map<string | null, Page>([
@@ -129,7 +160,11 @@ describe('RecoverDeletedOrganizations', () => {
     expect(readPage.mock.calls.map(([cursor]) => cursor)).toEqual(['stale', null]);
     expect(cursors.saveCursor).toHaveBeenCalledExactlyOnceWith(null);
     // Reading from the first page to the end is a full scan.
-    expect(cursors.saveScan).toHaveBeenCalledExactlyOnceWith(null, now);
+    expect(cursors.saveScan).toHaveBeenCalledExactlyOnceWith({
+      scanCursor: null,
+      scannedAt: now,
+      scanStartedAt: null,
+    });
   });
 
   it('reads the whole export again once a day, on a cursor of its own', async () => {
@@ -139,37 +174,58 @@ describe('RecoverDeletedOrganizations', () => {
         [null, page([studioPivot], 's1')],
         ['s1', page([atelierNord], null)],
       ]),
-      { cursor: 'c9', scanCursor: null, scannedAt: now - day },
+      { cursor: 'c9', scanCursor: null, scannedAt: now - day, scanStartedAt: null },
       new Set([studioPivot.organizationId]),
     );
 
-    await expect(useCase.execute({ signal })).resolves.toEqual({
+    await expect(useCase.execute({ signal })).resolves.toMatchObject({
       pages: 3,
       recovered: 1,
-      resumed: 1,
     });
 
     expect(readPage.mock.calls.map(([cursor]) => cursor)).toEqual(['c9', null, 's1']);
     expect(record).toHaveBeenCalledTimes(2);
     expect(cursors.saveCursor).not.toHaveBeenCalled();
     expect(cursors.saveScan.mock.calls).toEqual([
-      ['s1', now - day],
-      [null, now],
+      [{ scanCursor: 's1', scannedAt: now - day, scanStartedAt: now }],
+      [{ scanCursor: null, scannedAt: now, scanStartedAt: null }],
     ]);
   });
 
-  it('continues a full rescan where the previous run stopped', async () => {
-    const { useCase, readPage, cursors } = setup(
+  it('makes active again a pending deletion overdue by a day before a full scan without its tombstone', async () => {
+    const { useCase, overdue } = setup(new Map([[null, page([atelierNord], null)]]), {
+      cursor: null,
+      ...recentScan,
+    });
+    overdue.list.mockResolvedValue([forgottenOrganization]);
+
+    await expect(useCase.execute({ signal })).resolves.toMatchObject({
+      reactivated: [forgottenOrganization],
+    });
+
+    expect(overdue.list).toHaveBeenCalledExactlyOnceWith(now - day, 100);
+    expect(overdue.reactivate).toHaveBeenCalledExactlyOnceWith(forgottenOrganization, now - day);
+  });
+
+  it('dates the overdue check from the start of a rescan begun in an earlier run', async () => {
+    const startedEarlier = now - 3 * 60 * 60_000;
+    const { useCase, overdue, cursors } = setup(
       new Map([
         ['c9', page([], null)],
         ['s7', page([atelierNord], null)],
       ]),
-      { cursor: 'c9', scanCursor: 's7', scannedAt: null },
+      { cursor: 'c9', scanCursor: 's7', scannedAt: null, scanStartedAt: startedEarlier },
     );
+    overdue.list.mockResolvedValue([forgottenOrganization]);
+    overdue.reactivate.mockResolvedValue(false);
 
-    await useCase.execute({ signal });
+    await expect(useCase.execute({ signal })).resolves.toMatchObject({ reactivated: [] });
 
-    expect(readPage.mock.calls.map(([cursor]) => cursor)).toEqual(['c9', 's7']);
-    expect(cursors.saveScan).toHaveBeenCalledExactlyOnceWith(null, now);
+    expect(overdue.list).toHaveBeenCalledExactlyOnceWith(startedEarlier - day, 100);
+    expect(cursors.saveScan).toHaveBeenCalledExactlyOnceWith({
+      scanCursor: null,
+      scannedAt: now,
+      scanStartedAt: null,
+    });
   });
 });

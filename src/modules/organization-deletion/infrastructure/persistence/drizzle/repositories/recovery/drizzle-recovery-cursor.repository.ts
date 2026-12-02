@@ -20,6 +20,7 @@ export class DrizzleRecoveryCursor implements RecoveryCursorStore {
     readonly cursor: string | null;
     readonly scanCursor: string | null;
     readonly scannedAt: number | null;
+    readonly scanStartedAt: number | null;
   }> {
     return this.system.run(async (scope) => {
       const [row] = await scope.db
@@ -27,6 +28,7 @@ export class DrizzleRecoveryCursor implements RecoveryCursorStore {
           cursor: recovery.cursor,
           scanCursor: recovery.scanCursor,
           scannedAt: recovery.scannedAt,
+          scanStartedAt: recovery.scanStartedAt,
         })
         .from(recovery)
         .where(eq(recovery.source, SOURCE));
@@ -34,6 +36,7 @@ export class DrizzleRecoveryCursor implements RecoveryCursorStore {
         cursor: row?.cursor ?? null,
         scanCursor: row?.scanCursor ?? null,
         scannedAt: row?.scannedAt?.getTime() ?? null,
+        scanStartedAt: row?.scanStartedAt?.getTime() ?? null,
       };
     });
   }
@@ -52,8 +55,20 @@ export class DrizzleRecoveryCursor implements RecoveryCursorStore {
   }
 
   /** Inserts or replaces the progress of the full rescan. */
-  public async saveScan(scanCursor: string | null, scannedAt: number | null): Promise<void> {
-    const values = { scanCursor, scannedAt: scannedAt === null ? null : new Date(scannedAt) };
+  public async saveScan({
+    scanCursor,
+    scannedAt,
+    scanStartedAt,
+  }: {
+    readonly scanCursor: string | null;
+    readonly scannedAt: number | null;
+    readonly scanStartedAt: number | null;
+  }): Promise<void> {
+    const values = {
+      scanCursor,
+      scannedAt: scannedAt === null ? null : new Date(scannedAt),
+      scanStartedAt: scanStartedAt === null ? null : new Date(scanStartedAt),
+    };
     await this.system.run((scope) =>
       scope.db
         .insert(recovery)

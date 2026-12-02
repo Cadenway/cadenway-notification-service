@@ -32,6 +32,10 @@ export const organizationDeletionStates = pgTable(
     index('organization_deletion_states_unerased_index')
       .on(table.deletedAt, table.organizationId)
       .where(sql`${table.status} = 'deleted' and ${table.erasedAt} is null`),
+    // The recovery makes active again, across organizations, the pending deletions long overdue.
+    index('organization_deletion_states_overdue_index')
+      .on(table.deleteAt, table.organizationId)
+      .where(sql`${table.status} = 'pending'`),
     check(
       'organization_deletion_states_status_check',
       sql`${table.status} in ('active', 'pending', 'deleted')`,

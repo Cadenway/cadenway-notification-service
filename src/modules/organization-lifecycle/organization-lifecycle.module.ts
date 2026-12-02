@@ -5,6 +5,8 @@ import { Module } from '@nestjs/common';
 import type { AppConfig } from '../../config/app-config.js';
 import { ApplyOrganizationDeletion } from './application/use-cases/commands/deletion/apply-organization-deletion/apply-organization-deletion.use-case.js';
 import { MarkOrganizationErased } from './application/use-cases/commands/deletion/mark-organization-erased/mark-organization-erased.use-case.js';
+import { ReactivateOverdueOrganization } from './application/use-cases/commands/deletion/reactivate-overdue-organization/reactivate-overdue-organization.use-case.js';
+import { ListOverdueOrganizations } from './application/use-cases/queries/deletion/list-overdue-organizations/list-overdue-organizations.use-case.js';
 import { ListInactiveOrganizations } from './application/use-cases/queries/deletion/list-inactive-organizations/list-inactive-organizations.use-case.js';
 import { ListUnerasedOrganizations } from './application/use-cases/queries/deletion/list-unerased-organizations/list-unerased-organizations.use-case.js';
 import { ReadOrganizationStatus } from './application/use-cases/queries/deletion/read-organization-status/read-organization-status.use-case.js';
@@ -61,6 +63,18 @@ import { TenantOrganizationLifecycleUnitOfWork } from './infrastructure/persiste
         new ListInactiveOrganizations(directory, config.NOTIFICATION_ORGANIZATION_DELETION_ENABLED),
     },
     {
+      provide: ReactivateOverdueOrganization,
+      inject: [TenantOrganizationLifecycleUnitOfWork],
+      useFactory: (work: TenantOrganizationLifecycleUnitOfWork): ReactivateOverdueOrganization =>
+        new ReactivateOverdueOrganization(work),
+    },
+    {
+      provide: ListOverdueOrganizations,
+      inject: [DrizzleOrganizationDeletionDirectory],
+      useFactory: (directory: DrizzleOrganizationDeletionDirectory): ListOverdueOrganizations =>
+        new ListOverdueOrganizations(directory),
+    },
+    {
       provide: ListUnerasedOrganizations,
       inject: [DrizzleOrganizationDeletionDirectory],
       useFactory: (directory: DrizzleOrganizationDeletionDirectory): ListUnerasedOrganizations =>
@@ -73,6 +87,8 @@ import { TenantOrganizationLifecycleUnitOfWork } from './infrastructure/persiste
     ReadOrganizationStatus,
     ListInactiveOrganizations,
     ListUnerasedOrganizations,
+    ListOverdueOrganizations,
+    ReactivateOverdueOrganization,
   ],
 })
 export class OrganizationLifecycleModule {}

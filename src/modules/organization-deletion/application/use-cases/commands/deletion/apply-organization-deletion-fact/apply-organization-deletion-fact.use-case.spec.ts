@@ -18,6 +18,9 @@ function fixture(outcome: 'applied' | 'stale' | 'dropped', organizationName: str
       .mockResolvedValue({ outcome, organizationName }),
     stageEmail: vi.fn<OrganizationDeletionStore['stageEmail']>().mockResolvedValue(undefined),
     stageErasure: vi.fn<OrganizationDeletionStore['stageErasure']>().mockResolvedValue(undefined),
+    resumeActivity: vi
+      .fn<OrganizationDeletionStore['resumeActivity']>()
+      .mockResolvedValue(undefined),
   } satisfies OrganizationDeletionStore;
   const work: OrganizationDeletionUnitOfWork = { run: (_id, run) => run(store) };
   return { store, useCase: new ApplyOrganizationDeletionFact(work) };
@@ -64,6 +67,7 @@ describe('ApplyOrganizationDeletionFact', () => {
       deletedOrganizationName: null,
     });
 
+    expect(store.resumeActivity).toHaveBeenCalledOnce();
     expect(store.stageEmail).toHaveBeenCalledExactlyOnceWith(`${deletionId}:cancelled`, {
       kind: 'cancelled',
       recipientUserId: camilleMartin,

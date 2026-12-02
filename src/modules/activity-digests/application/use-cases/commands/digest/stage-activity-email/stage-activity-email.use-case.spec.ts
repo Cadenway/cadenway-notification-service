@@ -36,6 +36,7 @@ function fixture(status: 'active' | 'pending' | 'deleted' = 'active') {
     insertCandidates: vi.fn<ActivityEmailStore['insertCandidates']>().mockResolvedValue(['ines']),
     enqueuePlan: vi.fn<ActivityEmailStore['enqueuePlan']>().mockResolvedValue(undefined),
     lockPreferences: vi.fn(),
+    listUnassignedRecipients: vi.fn(),
     listPendingCandidateOrganizations: vi.fn(),
     listPendingCandidateIds: vi.fn(),
     reserveIndividuals: vi.fn(),

@@ -73,6 +73,11 @@ transaction, under the lock that orders it with the tombstone.
   cancellation. Once the organization is deleted, the job and the decision are dropped and the
   erasure deletes the reminders.
 
+- With `NOTIFICATION_ORGANIZATION_DELETION_ENABLED`, every transaction of the routes that may write
+  for an organization reads its deletion status first, under the lock ordered with the tombstone,
+  and answers `404 organization.not-found` for an organization deleted for good, so a request in
+  flight when the tombstone commits writes nothing after the erasure.
+
 ## Transactions
 
 Write the reminder and its durable schedule in one tenant transaction. The handler locks the current

@@ -34,6 +34,7 @@ import type { ActivityEmailSender } from './application/ports/outbound/email/dig
 import type { ActivityRecipientReader } from './application/ports/outbound/identity/digest/activity-recipient-reader.port.js';
 import { AcceptActivityAuthorization } from './application/use-cases/commands/digest/accept-activity-authorization/accept-activity-authorization.use-case.js';
 import { PlanActivityEmail } from './application/use-cases/commands/digest/plan-activity-email/plan-activity-email.use-case.js';
+import { ResumeOrganizationDigests } from './application/use-cases/commands/digest/resume-organization-digests/resume-organization-digests.use-case.js';
 import { RequestActivityAuthorization } from './application/use-cases/commands/digest/request-activity-authorization/request-activity-authorization.use-case.js';
 import { SendActivityEmail } from './application/use-cases/commands/digest/send-activity-email/send-activity-email.use-case.js';
 import { StageActivityEmail } from './application/use-cases/commands/digest/stage-activity-email/stage-activity-email.use-case.js';
@@ -156,6 +157,12 @@ function emailPreferences({
           },
           writeAuthorization: (scope, request) => outbox.append(scope, request),
         }),
+    },
+    {
+      provide: ResumeOrganizationDigests,
+      inject: [DrizzleActivityDigestUnitOfWork],
+      useFactory: (work: DrizzleActivityDigestUnitOfWork): ResumeOrganizationDigests =>
+        new ResumeOrganizationDigests(work.email, Date.now),
     },
     {
       provide: DrizzleActivityDigestQueries,
@@ -291,6 +298,6 @@ function emailPreferences({
         ),
     },
   ],
-  exports: [EraseActivityDigestsOrganizationData],
+  exports: [EraseActivityDigestsOrganizationData, ResumeOrganizationDigests],
 })
 export class ActivityDigestsModule {}

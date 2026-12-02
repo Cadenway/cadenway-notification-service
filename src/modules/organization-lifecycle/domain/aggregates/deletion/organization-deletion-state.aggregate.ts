@@ -102,6 +102,32 @@ export class OrganizationDeletionState {
       outcome: 'applied',
     };
   }
+
+  /**
+   * Makes a pending organization active again when its deletion was due before the given instant
+   * (epoch milliseconds): the deletion was neither carried out (no tombstone in a full scan of the
+   * export of organization-service) nor seen cancelled, so its cancellation was missed, and its
+   * reminders and digests must not wait forever (decision of the organization deletion review).
+   * The applied sequence is kept, so any later fact of the organization still applies by it, and
+   * the final deletion still wins.
+   */
+  public expireIfOverdue(deleteBefore: number): {
+    readonly state: OrganizationDeletionState;
+    readonly expired: boolean;
+  } {
+    const current = this.snapshot;
+    if (
+      current.status !== 'pending' ||
+      current.deleteAt === null ||
+      current.deleteAt >= deleteBefore
+    ) {
+      return { state: this, expired: false };
+    }
+    return {
+      state: new OrganizationDeletionState({ ...current, status: 'active', deleteAt: null }),
+      expired: true,
+    };
+  }
   // #endregion
 }
 
