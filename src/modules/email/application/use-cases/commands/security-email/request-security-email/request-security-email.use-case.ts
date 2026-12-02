@@ -310,10 +310,11 @@ export class RequestSecurityEmail {
       if (deliveryId === null) {
         return { outcome: 'duplicate' };
       }
-      if (skipReason !== null) {
-        return { outcome: 'skipped', deliveryId, reason: skipReason };
+      // A delivery without template is always skipped (`change-not-supported`).
+      if (skipReason !== null || template === null) {
+        return { outcome: 'skipped', deliveryId, reason: skipReason ?? 'change-not-supported' };
       }
-      await this.queue.enqueue(deliveryId);
+      await this.queue.enqueue(deliveryId, template);
       return { outcome: 'queued', deliveryId };
     });
   }

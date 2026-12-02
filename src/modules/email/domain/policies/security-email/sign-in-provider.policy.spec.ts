@@ -19,30 +19,42 @@ describe('knownSignInProvider', () => {
 
 describe('shownProviderAccountLabel', () => {
   it.each([
-    '@cmartin',
-    '@camille-martin',
-    '@camille_martin',
-    '@cmartin2026',
-    'camille.martin@ateliernord.fr',
-    'camille.martin+cadenway@gmail.com',
-    'c.martin@ateliernord.onmicrosoft.com',
-  ])('shows a username or an address of a provider account: %j', (label) => {
+    ['a GitHub username', '@cmartin'],
+    ['a GitHub username with hyphens', '@camille-martin'],
+    ['a GitHub username with more than four digits', '@camille2026'],
+    ['a numeric GitHub username', '@12345678'],
+    ['the longest GitHub username', `@${'c'.repeat(39)}`],
+    ['a GitLab username with underscores', '@camille_martin'],
+    ['a GitLab username with dots', '@camille.martin'],
+    ['a GitLab username ending with an underscore', '@cmartin_'],
+    ['a long GitLab username', `@${'c'.repeat(200)}`],
+    ['a Google address', 'camille.martin@ateliernord.fr'],
+    ['an address with a plus sign', 'camille.martin+cadenway@gmail.com'],
+    ['a Microsoft address', 'c.martin@ateliernord.onmicrosoft.com'],
+  ])('shows %s', (_kind, label) => {
     expect(shownProviderAccountLabel(label)).toBe(label);
   });
 
   it.each([
-    ['a username that looks like a domain', '@cadenway.support'],
-    ['a username with a phone number', '@0612345678'],
     ['a username that starts with a sign', '@-cmartin'],
+    ['a username that ends with a dot', '@cmartin.'],
     ['a username with spaces', '@Appelez le 06'],
-    ['a username longer than GitLab allows', `@${'c'.repeat(65)}`],
+    ['a username with a slash', '@cmartin/evil'],
+    ['a username with a bidirectional override', '@cmartin‮txt.exe'],
+    ['a username with a zero-width space', '@c​martin'],
+    ['a username with a line break', '@cmartin\nAppelez le support'],
+    ['a username with a control character', '@cmartin\u0007'],
+    ['a username with letters outside ASCII', '@сmartin'],
+    ['a username longer than the contract allows', `@${'c'.repeat(254)}`],
     ['a bare at sign', '@'],
     ['a sentence', 'Appelez le support'],
     ['a link', 'https://evil.example'],
+    ['a link behind an at sign', '@https://evil.example'],
     ['markup', '<b>cmartin</b>@ateliernord.fr'],
     ['a quoted local part', '"camille martin"@ateliernord.fr'],
     ['an address without a top-level domain', 'camille@localhost'],
     ['an address with a space', 'camille martin@ateliernord.fr'],
+    ['an address with a bidirectional override', 'camille‮@ateliernord.fr'],
     [
       'an address longer than the contract allows',
       `c@${['a', 'b', 'c', 'd'].map((letter) => letter.repeat(63)).join('.')}.fr`,

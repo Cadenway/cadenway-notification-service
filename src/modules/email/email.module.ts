@@ -42,6 +42,7 @@ import { requestSecurityEmailProvider } from './composition/providers/use-cases/
 import { sendSecurityEmailProvider } from './composition/providers/use-cases/security-email/send-security-email.provider.js';
 import { expireSecurityEmailsProvider } from './composition/providers/use-cases/security-email/expire-security-emails.provider.js';
 import { sendSecurityEmailHandlerProvider } from './composition/providers/adapters/security-email/send-security-email-handler.provider.js';
+import { sendSignInProviderEmailHandlerProvider } from './composition/providers/adapters/security-email/send-sign-in-provider-email-handler.provider.js';
 import { expireSecurityEmailsHandlerProvider } from './composition/providers/adapters/security-email/expire-security-emails-handler.provider.js';
 import { sendActivityNoticeProvider } from './composition/providers/use-cases/activity-notice/send-activity-notice.provider.js';
 import { SendActivityNotice } from './application/use-cases/commands/activity-notice/send-activity-notice/send-activity-notice.use-case.js';
@@ -145,6 +146,7 @@ import { SendSiteContactEmail } from './application/use-cases/commands/site-cont
         ),
     },
     sendSecurityEmailHandlerProvider,
+    sendSignInProviderEmailHandlerProvider,
     expireSecurityEmailsHandlerProvider,
     sendActivityNoticeProvider,
     sendQuotaAlertEmailProvider,

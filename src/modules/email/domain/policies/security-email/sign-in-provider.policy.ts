@@ -15,13 +15,16 @@ const SIGN_IN_PROVIDERS: readonly SignInProvider[] = ['google', 'github', 'micro
  * Constant USERNAME_PATTERN
  *
  * @description
- * What the username of a provider account may look like to be shown: `@`, a letter or a digit, then
- * up to 63 letters, digits, dots, hyphens or underscores, the signs GitHub and GitLab allow in a
- * username ("@cmartin", "@camille_martin").
+ * What the username of a provider account may look like to be shown: `@`, then the syntax of a
+ * GitHub username (letters, digits and hyphens) or of a GitLab one (letters, digits, underscores,
+ * hyphens and dots), starting with a letter or a digit and ending with a letter, a digit or an
+ * underscore ("@cmartin", "@camille2026", "@camille.martin", "@camille_martin"). ASCII only: no
+ * space, no slash, no colon, so no link (`https://…`), no markup and no control, format or
+ * bidirectional character passes.
  *
  * @type {RegExp}
  */
-const USERNAME_PATTERN: RegExp = /^@[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
+const USERNAME_PATTERN: RegExp = /^@[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?$/u;
 
 /**
  * Constant ADDRESS_PATTERN
@@ -38,36 +41,14 @@ const ADDRESS_PATTERN: RegExp =
   /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u;
 
 /**
- * Constant MAX_ADDRESS_LENGTH
+ * Constant MAX_LABEL_LENGTH
  *
  * @description
- * The longest address shown, the `maxLength` of `SignInProviderAccountLabel`.
+ * The longest label shown, the `maxLength` of `SignInProviderAccountLabel`.
  *
  * @type {number}
  */
-const MAX_ADDRESS_LENGTH: number = 254;
-
-/**
- * Constant DOMAIN_LIKE
- *
- * @description
- * A letter or a digit, a dot and a letter: what a domain name looks like ("aide.example"), which a
- * mail client may turn into a link (`client-text.policy`).
- *
- * @type {RegExp}
- */
-const DOMAIN_LIKE: RegExp = /[\p{L}\p{N}]\.\p{L}/u;
-
-/**
- * Constant MAX_USERNAME_DIGITS
- *
- * @description
- * Digits a username may hold, as many as a device name or the name of a security key: too few for a
- * phone number.
- *
- * @type {number}
- */
-const MAX_USERNAME_DIGITS: number = 4;
+const MAX_LABEL_LENGTH: number = 254;
 
 /**
  * Function knownSignInProvider
@@ -91,28 +72,20 @@ export function knownSignInProvider(provider: string): SignInProvider | null {
  * The provider account as the e-mail of a link may show it (`accountLabel` of
  * `user.sign-in-provider-linked.v1` and `user.sign-in-provider-unlinked.v1`: "its address for
  * Google and Microsoft, its username prefixed with `@` for GitHub and GitLab"), or `null` to name
- * no account. Whoever holds a session of the account chooses which provider account is linked, so
- * the text reaches a genuine e-mail of Cadenway only when it looks like what it claims to be:
- *
- * - an address the provider gives for its account, shown as the notice of a changed address shows
- *   the new address, since its domain names who manages the provider account;
- * - a username that follows the rules of a device name (`client-text.policy`): no domain, four
- *   digits at most, so that no link and no phone number slips in.
+ * no account. The contract wants the provider account named whenever the event gives it, so that
+ * the person recognizes the account that can now sign in: any label in the syntax of a provider
+ * username or of a plain address of up to 254 characters is shown as is, digits and dots included
+ * (`@camille2026`, `@camille.martin`). Anything else (a link, markup, spaces, a control, format or
+ * bidirectional character, an overlong value) is not repeated in a genuine e-mail of Cadenway: the
+ * e-mail then names no provider account. The HTML part escapes the label.
  *
  * @param {string | null} label - The label, already cleaned of controls and format characters
  * (`greetingName`), or `null` when the event has none.
  * @returns {string | null} The label, or `null`.
  */
 export function shownProviderAccountLabel(label: string | null): string | null {
-  if (label === null) {
+  if (label === null || label.length > MAX_LABEL_LENGTH) {
     return null;
   }
-  if (label.startsWith('@')) {
-    return USERNAME_PATTERN.test(label) &&
-      !DOMAIN_LIKE.test(label) &&
-      label.replace(/[^0-9]/gu, '').length <= MAX_USERNAME_DIGITS
-      ? label
-      : null;
-  }
-  return label.length <= MAX_ADDRESS_LENGTH && ADDRESS_PATTERN.test(label) ? label : null;
+  return USERNAME_PATTERN.test(label) || ADDRESS_PATTERN.test(label) ? label : null;
 }

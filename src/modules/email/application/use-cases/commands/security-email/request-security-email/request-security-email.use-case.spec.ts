@@ -401,6 +401,8 @@ describe('RequestSecurityEmail', () => {
       );
 
       expect(result).toEqual({ outcome: 'queued', deliveryId: queue.enqueued[0] });
+      // The template reaches the queue, which keeps these e-mails away from older workers.
+      expect([...queue.templates.values()]).toEqual([template]);
       const [stored] = [...deliveries.deliveries.values()];
       expect(stored?.draft).toMatchObject({ template, skipReason: null });
       expect(stored?.draft.window.sendBefore).toEqual(new Date('2026-11-10T13:10:00.000Z'));
@@ -430,7 +432,7 @@ describe('RequestSecurityEmail', () => {
     });
 
     it.each([
-      ['looks like a domain', '@cadenway.support'],
+      ['holds a link', '@https://evil.example'],
       ['hides a format character', 'camille.martin​@ateliernord.fr'],
     ])('keeps no account label that %s', async (_kind, accountLabel) => {
       await useCase.execute(providerChanged('sign-in-provider-unlinked', 'gitlab', accountLabel));

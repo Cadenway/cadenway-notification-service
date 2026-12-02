@@ -1153,6 +1153,25 @@ describe('security e-mails', () => {
       providerDeliveryIds.push(delivery?.id ?? '');
     });
 
+    it('works them on email.send-sign-in-provider only, a queue the previous release never claims', async () => {
+      expect(providerDeliveryIds).toHaveLength(2);
+      for (const deliveryId of providerDeliveryIds) {
+        const queues = await service()
+          .get(SystemTransactionRunner)
+          .run(async (tx) => {
+            const result = await tx.client.query(
+              `select name, state from pgboss.job where data -> 'payload' ->> 'deliveryId' = $1`,
+              [deliveryId],
+            );
+            return result.rows as readonly { readonly name: string; readonly state: string }[];
+          });
+
+        // The previous release works email.send-security and would fail every attempt of a
+        // delivery whose template it cannot read.
+        expect(queues).toEqual([{ name: 'email.send-sign-in-provider', state: 'completed' }]);
+      }
+    });
+
     it('sends one e-mail when the same link is delivered again', async () => {
       const before = await messageCount();
 

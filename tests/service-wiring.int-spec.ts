@@ -149,7 +149,7 @@ const serviceTables = [
 ] as const;
 
 /** The migrations of the service, all applied by the migrator. */
-const migrationCount = 18;
+const migrationCount = 19;
 
 const inboxCursorIndex = 'inbox_notifications_unread_subject_cursor_index';
 

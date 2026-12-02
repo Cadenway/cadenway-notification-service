@@ -108,14 +108,30 @@ None.
 
 With `SIGN_IN_PROVIDER_EMAILS_ENABLED` (default `false`), on `EVENTS`, from new messages:
 
-| Event                               | Stream, consumer                                                                 | Effect                                                                                                                                                                                                                |
-| ----------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user.sign-in-provider-linked.v1`   | `EVENTS`, `notification-service__request-sign-in-provider-linked-email`, `new`   | `RequestSecurityEmail` (`sign-in-provider-linked`): records the delivery and, within a day of the event, keeps its content and enqueues one job of `email.send-security`, to `recipient` (the address of the account) |
-| `user.sign-in-provider-unlinked.v1` | `EVENTS`, `notification-service__request-sign-in-provider-unlinked-email`, `new` | `RequestSecurityEmail` (`sign-in-provider-unlinked`): the same                                                                                                                                                        |
+| Event                               | Stream, consumer                                                                 | Effect                                                                                                                                                                                                                        |
+| ----------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user.sign-in-provider-linked.v1`   | `EVENTS`, `notification-service__request-sign-in-provider-linked-email`, `new`   | `RequestSecurityEmail` (`sign-in-provider-linked`): records the delivery and, within a day of the event, keeps its content and enqueues one job of `email.send-sign-in-provider`, to `recipient` (the address of the account) |
+| `user.sign-in-provider-unlinked.v1` | `EVENTS`, `notification-service__request-sign-in-provider-unlinked-email`, `new` | `RequestSecurityEmail` (`sign-in-provider-unlinked`): the same                                                                                                                                                                |
 
 `SignInProviderEventsHandler` registers these two consumers, granted by these exact names in
 cadenway-ops; with the switch off it registers none. Turn it on once the grants exist and before
 the web application offers to link a provider: a consumer starts with new events.
+
+Their jobs go to `email.send-sign-in-provider`, not `email.send-security`: a release before these
+e-mails works `email.send-security` only and cannot read their template, so it would fail every
+attempt and dead-letter the alert. Its worker always runs in this release, switch on or off, so
+accepted jobs drain. On a rollback (or while an older instance still runs during a rolling
+deploy), the older release leaves the provider jobs alone: they wait on their queue and are sent
+if this release comes back within the send window of a day; otherwise the older sweep
+`email.expire-security`, a template-agnostic statement, records their deliveries `skipped`
+(`expired`) and deletes their content, and pg-boss drops the waiting jobs after a day. To roll
+back without losing them, turn `SIGN_IN_PROVIDER_EMAILS_ENABLED` off first and wait until this
+query, run as the migrator role, returns 0:
+
+```sql
+select count(*) from pgboss.job
+ where name = 'email.send-sign-in-provider' and state in ('created', 'retry', 'active');
+```
 
 The seven account events are consumed by `AccountSecurityEventsHandler`, one durable consumer
 each, granted by these exact names in cadenway-ops. `password-reset-link.issued.v1` is restricted
@@ -214,11 +230,15 @@ transaction, under the lock that orders it with the tombstone.
   digits, spaces and a few signs, no domain, four digits at most); otherwise the e-mail names no key
   ("Une clé de sécurité vient d’être ajoutée"), since whoever holds a session of the account
   chooses it. The label of a provider account (`accountLabel`, `sign-in-provider.policy`) is shown
-  only as an address of plain characters (the provider's address of the account, shown as the
-  notice of a changed address shows the new one) or as an `@username` with no domain and four
-  digits at most; otherwise the e-mail names no provider account ("Un compte GitHub vient d’être
-  associé"), and a provider this version does not know is named generically ("un fournisseur de
-  connexion"). Neither the label nor the provider reaches a log line; the handler logs ids only.
+  whenever it has the syntax of a provider username (`@`, then the ASCII letters, digits, hyphens,
+  underscores and dots of GitHub and GitLab, as in `@camille2026` or `@camille.martin`) or of a
+  plain address (the provider's address of the account, shown as the notice of a changed address
+  shows the new one), within the 254 characters of the contract, since the contract wants the
+  person to recognize the provider account; a label with a link, markup, a space, a control,
+  format or bidirectional character, or one too long, is not repeated, and the e-mail names no
+  provider account ("Un compte GitHub vient d’être associé"). A provider this version does not
+  know is named generically ("un fournisseur de connexion"). The HTML part escapes the label, and
+  neither the label nor the provider reaches a log line; the handler logs ids only.
 - A code e-mail of purpose `email-change` goes to the new address the event names. The send log
   may still hold `purpose-not-supported` on such codes recorded before this version: no version
   reads it back.
@@ -237,14 +257,18 @@ transaction, under the lock that orders it with the tombstone.
   deduplicator (the events have no organization); `RequestSecurityEmail` joins it through
   `SecurityEmailUnitOfWork`, so the processed id, the delivery, its content and its job commit
   together, or the event is redelivered.
-- The two handlers of `SignInProviderEventsHandler` do the same, through `RequestSecurityEmail`.
-- The jobs `email.send-code`, `email.send-invitation` and `email.send-security` send outside any
+- The two handlers of `SignInProviderEventsHandler` do the same, through `RequestSecurityEmail`,
+  whose job goes to `email.send-sign-in-provider` (`JobsSecurityEmailQueue` picks the queue from
+  the template).
+- The jobs `email.send-code`, `email.send-invitation`, `email.send-security` and
+  `email.send-sign-in-provider` (the same work as `email.send-security`) send outside any
   transaction: they read the
   delivery, render the template, hand the e-mail to the SMTP server unless pg-boss gave up on the
   attempt (`signal`), then mark the delivery `sent` and delete its content in a transaction of
   their unit of work. Delivery is at least once: a crash between the SMTP answer and the mark sends
   the e-mail again, with the same `Message-ID`.
-- `email.send-code` and `email.send-security`: five attempts, from 10 seconds apart up to 2
+- `email.send-code`, `email.send-security` and `email.send-sign-in-provider`: five attempts, from
+  10 seconds apart up to 2
   minutes, 120 seconds each; `email.send-invitation`: five attempts, from 30 seconds apart, within
   about 15 minutes, 120 seconds each (`src/config/job-queues.ts`). When rendering or sending fails
   on the last one, the delivery is marked `failed` and its content deleted, and the job moves to its

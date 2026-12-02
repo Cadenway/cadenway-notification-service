@@ -131,6 +131,30 @@ export const SEND_SECURITY_EMAIL_QUEUE: string = 'email.send-security';
 export const SEND_SECURITY_EMAIL_MAX_ATTEMPTS: number = 5;
 
 /**
+ * Constant SEND_SIGN_IN_PROVIDER_EMAIL_QUEUE
+ *
+ * @description
+ * Queue of the security e-mails of a sign-in provider linked or unlinked
+ * (`sign-in-provider-linked`, `sign-in-provider-unlinked`): the same work and payload as
+ * `email.send-security`, on a queue of its own so that only the releases that know these templates
+ * claim their jobs. A release before them works `email.send-security` only and would fail every
+ * attempt of a delivery whose template it cannot read.
+ *
+ * @type {string}
+ */
+export const SEND_SIGN_IN_PROVIDER_EMAIL_QUEUE: string = 'email.send-sign-in-provider';
+
+/**
+ * Constant SEND_SIGN_IN_PROVIDER_EMAIL_MAX_ATTEMPTS
+ *
+ * @description
+ * Attempts an e-mail of a sign-in provider gets, the first one included, as a security e-mail.
+ *
+ * @type {number}
+ */
+export const SEND_SIGN_IN_PROVIDER_EMAIL_MAX_ATTEMPTS: number = SEND_SECURITY_EMAIL_MAX_ATTEMPTS;
+
+/**
  * Constant EXPIRE_SECURITY_EMAILS_QUEUE
  *
  * @description
@@ -278,6 +302,8 @@ export const RECOVER_DELETED_ORGANIZATIONS_CRON: string = '*/15 * * * *';
  *   settles its delivery;
  * - finished rows are deleted after an hour and dead letters after a day.
  *
+ * `email.send-sign-in-provider` is tuned as `email.send-security`, whose notices it shares.
+ *
  * `email.expire-security` runs a short statement, like `email.expire-codes`.
  *
  * `email.send-sales-request` is tuned like the invitation e-mails, since nobody waits for it on a
@@ -359,6 +385,17 @@ export const jobQueues: readonly JobQueueDeclaration[] = [
   {
     name: SEND_SECURITY_EMAIL_QUEUE,
     retryLimit: SEND_SECURITY_EMAIL_MAX_ATTEMPTS - 1,
+    retryDelaySeconds: 10,
+    retryBackoff: true,
+    retryDelayMaxSeconds: 120,
+    expireInSeconds: 120,
+    retentionSeconds: 86_400,
+    deleteAfterSeconds: 3_600,
+    deadLetterRetentionSeconds: 86_400,
+  },
+  {
+    name: SEND_SIGN_IN_PROVIDER_EMAIL_QUEUE,
+    retryLimit: SEND_SIGN_IN_PROVIDER_EMAIL_MAX_ATTEMPTS - 1,
     retryDelaySeconds: 10,
     retryBackoff: true,
     retryDelayMaxSeconds: 120,
