@@ -133,6 +133,7 @@ const serviceTables = [
   'pending_invitation_emails',
   'pending_security_emails',
   'processed_events',
+  'quota_alert_crossings',
   'reminder_authorization_attempts',
   'reminder_generations',
   'reminders',
@@ -144,7 +145,7 @@ const serviceTables = [
 ] as const;
 
 /** The migrations of the service, all applied by the migrator. */
-const migrationCount = 15;
+const migrationCount = 16;
 
 const inboxCursorIndex = 'inbox_notifications_unread_subject_cursor_index';
 
@@ -1009,6 +1010,7 @@ describe('notification-service wiring', () => {
       { relname: 'pending_invitation_emails', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'pending_security_emails', relrowsecurity: true, relforcerowsecurity: true },
       { relname: 'processed_events', relrowsecurity: false, relforcerowsecurity: false },
+      { relname: 'quota_alert_crossings', relrowsecurity: true, relforcerowsecurity: true },
       {
         relname: 'reminder_authorization_attempts',
         relrowsecurity: true,
@@ -1069,6 +1071,10 @@ describe('notification-service wiring', () => {
         policyname: 'pending_invitation_emails_organization_isolation',
       },
       { tablename: 'pending_security_emails', policyname: 'pending_security_emails_system_access' },
+      {
+        tablename: 'quota_alert_crossings',
+        policyname: 'quota_alert_crossings_organization_isolation',
+      },
       {
         tablename: 'reminder_authorization_attempts',
         policyname: 'reminder_authorization_attempts_organization_isolation',

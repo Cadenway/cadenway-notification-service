@@ -99,6 +99,11 @@ describe('HandlebarsEmailRenderer', () => {
   );
 
   describe('quota alerts', () => {
+    /** Normalizes the narrow no-break spaces of French numbers for comparison. */
+    function plain(value: string): string {
+      return value.replace(/\s/gu, ' ');
+    }
+
     it.each([
       [
         'en-GB',
@@ -106,6 +111,7 @@ describe('HandlebarsEmailRenderer', () => {
         8,
         10,
         'Seat limit almost reached',
+        'Seats: 8 of 10 in use.',
         'The number of seats in use has reached the 80% threshold for your organization (8 of 10 seats).',
         'Manage quotas',
       ],
@@ -115,6 +121,7 @@ describe('HandlebarsEmailRenderer', () => {
         4_000_000_000,
         5_000_000_000,
         'Storage almost full',
+        'Storage: 4,000,000,000 of 5,000,000,000 bytes used.',
         'Storage has reached the 80% threshold for your organization (4,000,000,000 of 5,000,000,000 bytes).',
         'Manage quotas',
       ],
@@ -124,6 +131,7 @@ describe('HandlebarsEmailRenderer', () => {
         8,
         10,
         'Limite de sièges proche',
+        'Sièges : 8 sur 10 utilisés.',
         'Le nombre de sièges utilisés a atteint le seuil de 80 % pour votre organisation (8 sur 10 sièges).',
         'Gérer les quotas',
       ],
@@ -133,12 +141,13 @@ describe('HandlebarsEmailRenderer', () => {
         4_000_000_000,
         5_000_000_000,
         'Stockage presque plein',
+        'Stockage : 4 000 000 000 sur 5 000 000 000 octets utilisés.',
         'Le stockage a atteint le seuil de 80 % pour votre organisation (4 000 000 000 sur 5 000 000 000 octets).',
         'Gérer les quotas',
       ],
     ] as const)(
       'writes the %s %s alert in English, or in French for a French account',
-      (language, metric, used, limit, subject, summary, action) => {
+      (language, metric, used, limit, subject, preheader, summary, action) => {
         const email = renderer.renderQuotaAlert({
           metric,
           thresholdPercent: 80,
@@ -150,11 +159,14 @@ describe('HandlebarsEmailRenderer', () => {
 
         expect(email.subject).toBe(subject);
         expect(email.html).toContain(`lang="${language.startsWith('fr') ? 'fr' : 'en'}"`);
-        expect(email.text.replace(/\s/gu, ' ')).toContain(summary);
+        expect(plain(preheaderOf(email.html))).toBe(preheader);
+        expect(plain(visibleTextOf(email.html))).toContain(summary);
+        expect(plain(email.text)).toContain(summary);
         expect(email.text).toContain(`${action} : ${WEB_APP_URL}/org/quotas`);
       },
     );
-    it('names the month and the reset date of the API call allowance in English', () => {
+
+    it('says the API call allowance passed its threshold, with the counts, month and reset date', () => {
       const email = renderer.renderQuotaAlert({
         metric: 'api-calls',
         thresholdPercent: 80,
@@ -166,10 +178,11 @@ describe('HandlebarsEmailRenderer', () => {
 
       expect(email.subject).toBe('Monthly API calls almost used up');
       expect(email.html).toContain('lang="en"');
+      expect(preheaderOf(email.html)).toBe('API calls: 400,120 of 500,000 used in December 2026.');
       const summary =
-        'Your organization has used 80% of its API calls for December 2026 (400,120 of 500,000). The allowance resets on January 1, 2027.';
+        'Your organization has passed 80% of its API calls for December 2026: 400,120 of 500,000 used. The allowance resets on January 1, 2027.';
       expect(email.text).toContain(summary);
-      expect(preheaderOf(email.html)).toContain(summary);
+      expect(visibleTextOf(email.html)).toContain(summary);
       expect(email.html).toContain(`href="${WEB_APP_URL}/org/quotas"`);
       expect(email.text).toContain(`Manage quotas : ${WEB_APP_URL}/org/quotas`);
       expect(email.text).toContain(`Manage notifications : ${WEB_APP_URL}/account/notifications`);
@@ -187,8 +200,11 @@ describe('HandlebarsEmailRenderer', () => {
 
       expect(email.subject).toBe('Exécutions d’automatisations du mois presque épuisées');
       expect(email.html).toContain('lang="fr"');
-      expect(email.text.replace(/\s/gu, ' ')).toContain(
-        'Votre organisation a utilisé 80 % de ses exécutions d’automatisations d’avril 2026 (8 000 sur 10 000). Le quota repart de zéro le 1er mai 2026.',
+      expect(plain(preheaderOf(email.html))).toBe(
+        'Automatisations : 8 000 sur 10 000 exécutions en avril 2026.',
+      );
+      expect(plain(email.text)).toContain(
+        'Votre organisation a dépassé 80 % de ses exécutions d’automatisations d’avril 2026 : 8 000 sur 10 000 utilisées. Le quota repart de zéro le 1er mai 2026.',
       );
       expect(email.text).toContain(`Gérer les quotas : ${WEB_APP_URL}/org/quotas`);
     });
@@ -205,7 +221,7 @@ describe('HandlebarsEmailRenderer', () => {
 
       expect(email.subject).toBe('Monthly automation runs almost used up');
       expect(email.text).toContain(
-        'Your organization has used 80% of its automation runs for December 2026 (8,000 of 10,000). The allowance resets on January 1, 2027.',
+        'Your organization has passed 80% of its automation runs for December 2026: 8,000 of 10,000 used. The allowance resets on January 1, 2027.',
       );
     });
 
@@ -219,11 +235,34 @@ describe('HandlebarsEmailRenderer', () => {
         language: 'en',
       });
 
-      expect(email.text).toContain('80% of its API calls for this month (8 of 10).');
+      expect(preheaderOf(email.html)).toBe('API calls: 8 of 10 used this month.');
+      expect(email.text).toContain('passed 80% of its API calls for this month: 8 of 10 used.');
       expect(email.text).not.toContain('resets');
     });
-  });
 
+    it.each(['en', 'fr'])(
+      'keeps the %s subjects within 60 characters and the preheaders within 90',
+      (language) => {
+        for (const metric of ['seats', 'storage', 'api-calls', 'automation-runs'] as const) {
+          const email = renderer.renderQuotaAlert({
+            metric,
+            thresholdPercent: 80,
+            used: 400_000_000_000,
+            limit: 500_000_000_000,
+            periodStart: '2026-09-01T00:00:00Z',
+            language,
+          });
+
+          expect(email.subject.length).toBeLessThanOrEqual(60);
+          expect(preheaderOf(email.html).length).toBeGreaterThan(0);
+          expect(preheaderOf(email.html).length).toBeLessThanOrEqual(90);
+          for (const part of [email.subject, email.html, email.text]) {
+            expect(part).not.toMatch(/\{\{|\}\}|undefined/u);
+          }
+        }
+      },
+    );
+  });
   /**
    * Function render
    *

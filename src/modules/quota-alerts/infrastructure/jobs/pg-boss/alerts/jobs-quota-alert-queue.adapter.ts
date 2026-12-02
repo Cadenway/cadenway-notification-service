@@ -1,17 +1,15 @@
 import type { TenantTransactionRunner, TransactionScope } from '@cadenway/nest-common/database';
 import type { JobsService } from '@cadenway/nest-jobs';
 
-import { QUOTA_ALERT_QUEUE } from '../../../../../../config/job-queues.js';
 import type { QuotaAlert } from '../../../../application/models/alerts/quota-alert.model.js';
 import type { QuotaAlertQueue } from '../../../../application/ports/outbound/jobs/alerts/quota-alert-queue.port.js';
-import { quotaCrossingKey } from '../../../../domain/policies/alerts/quota-crossing.policy.js';
 
 /**
- * Inserts one recipient job per crossing and account while the retained operation exists. Every
- * occurrence key starts with the crossing key, so the v1 and v2 events of one seat or storage
- * crossing, delivered to two consumers, stage one plan: the second insert conflicts on the job id
- * the kit derives from the queue, the organization and the key, for as long as the first row is
- * kept (deleteAfterSeconds of the queue).
+ * Inserts one recipient job per event and account while the retained operation exists, on the
+ * queue of the event version. The `v1` queue (`quota.alert`) keeps the payload and the occurrence
+ * keys of the releases before v2, so an earlier release can still work its jobs after a rollback:
+ * its alert carries the event id, metric, threshold, usage and limit only. The `v2` queue
+ * (`quota.alert.v2`) adds the measured month of a monthly allowance.
  */
 export class JobsQuotaAlertQueue implements QuotaAlertQueue {
   // #region Constructor
@@ -19,16 +17,15 @@ export class JobsQuotaAlertQueue implements QuotaAlertQueue {
   public constructor(
     private readonly tenant: TenantTransactionRunner,
     private readonly jobs: Pick<JobsService, 'enqueue'>,
+    private readonly queue: string,
+    private readonly shape: 'v1' | 'v2',
   ) {}
   // #endregion
 
   // #region Methods
-  /** Stages initial discovery in the same transaction as the event receipt. */
-  public request(organizationId: string, alert: QuotaAlert): Promise<void> {
-    return this.tenant.run(async (scope) => {
-      this.assertTenant(scope, organizationId);
-      await this.enqueuePage(scope, alert, null);
-    });
+  /** Stages the first discovery page in the caller's tenant transaction. */
+  public async enqueueFirstPage(scope: TransactionScope, alert: QuotaAlert): Promise<void> {
+    await this.enqueuePage(scope, alert, null);
   }
 
   /** Persists the whole bounded page and the next fetch together. */
@@ -39,34 +36,33 @@ export class JobsQuotaAlertQueue implements QuotaAlertQueue {
     nextCursor: string | null,
   ): Promise<void> {
     return this.tenant.run(async (scope) => {
-      this.assertTenant(scope, organizationId);
+      if (scope.kind !== 'tenant' || scope.organizationId !== organizationId) {
+        throw new Error('Quota alert jobs require their organization transaction.');
+      }
       for (const userId of userIds) {
         await this.jobs.enqueue(
           scope,
-          QUOTA_ALERT_QUEUE,
-          { kind: 'deliver', alert, userId },
-          { occurrenceKey: `${JobsQuotaAlertQueue.crossing(alert)}:recipient:${userId}` },
+          this.queue,
+          { kind: 'deliver', alert: this.payloadOf(alert), userId },
+          { occurrenceKey: `${alert.eventId}:recipient:${userId}` },
         );
         await this.jobs.enqueue(
           scope,
-          QUOTA_ALERT_QUEUE,
+          this.queue,
           { kind: 'in-app', sourceEventId: alert.eventId, userId },
-          { occurrenceKey: `${JobsQuotaAlertQueue.crossing(alert)}:in-app:${userId}` },
+          { occurrenceKey: `${alert.eventId}:in-app:${userId}` },
         );
       }
       if (nextCursor !== null) await this.enqueuePage(scope, alert, nextCursor);
     });
   }
 
-  /** The crossing key that starts every occurrence key of an alert. */
-  private static crossing({ eventId, metric, version }: QuotaAlert): string {
-    return quotaCrossingKey(eventId, metric, version);
-  }
-
-  private assertTenant(scope: TransactionScope, organizationId: string): void {
-    if (scope.kind !== 'tenant' || scope.organizationId !== organizationId) {
-      throw new Error('Quota alert jobs require their organization transaction.');
-    }
+  /** The alert as the queue's payload stores it. */
+  private payloadOf(alert: QuotaAlert): Readonly<Record<string, unknown>> {
+    const { eventId, metric, thresholdPercent, used, limit, periodStart } = alert;
+    return this.shape === 'v1'
+      ? { eventId, metric, thresholdPercent, used, limit }
+      : { eventId, metric, thresholdPercent, used, limit, periodStart };
   }
 
   private async enqueuePage(
@@ -76,9 +72,9 @@ export class JobsQuotaAlertQueue implements QuotaAlertQueue {
   ): Promise<void> {
     await this.jobs.enqueue(
       scope,
-      QUOTA_ALERT_QUEUE,
-      { kind: 'page', alert, cursor },
-      { occurrenceKey: `${JobsQuotaAlertQueue.crossing(alert)}:page:${cursor ?? ''}` },
+      this.queue,
+      { kind: 'page', alert: this.payloadOf(alert), cursor },
+      { occurrenceKey: `${alert.eventId}:page:${cursor ?? ''}` },
     );
   }
   // #endregion

@@ -53,10 +53,12 @@ import { appConfigSchema } from '../src/config/app-config.js';
 import {
   PLAN_ACTIVITY_EMAIL_QUEUE,
   QUOTA_ALERT_QUEUE,
+  QUOTA_ALERT_V2_QUEUE,
   SEND_ACTIVITY_EMAIL_QUEUE,
 } from '../src/config/job-queues.js';
 import { PlanActivityEmail } from '../src/modules/activity-digests/application/use-cases/commands/digest/plan-activity-email/plan-activity-email.use-case.js';
 import { StageActivityEmail } from '../src/modules/activity-digests/application/use-cases/commands/digest/stage-activity-email/stage-activity-email.use-case.js';
+import { EraseQuotaCrossingsHandler } from '../src/modules/quota-alerts/presentation/jobs/handlers/retention/erase-quota-crossings.handler.js';
 import { UpdateNotificationPreferences } from '../src/modules/notification-preferences/application/use-cases/commands/preferences/update-notification-preferences/update-notification-preferences.use-case.js';
 import { notificationIdentityTestKey } from './support/notification-identity-test-config.js';
 
@@ -966,6 +968,31 @@ describe('activity and quota email delivery', () => {
       );
       expect(result.rows).toEqual(Array.from({ length: 8 }, () => ({ state: 'completed' })));
     }, WAIT);
+    // The payloads keep the shape of the releases before v2, whose worker reads them after a rollback.
+    const firstPage = await system.run(({ client }) =>
+      client.query(
+        `select data -> 'payload' as payload from pgboss.job
+         where name = $1 and data -> 'payload' ->> 'kind' = 'page'
+           and data -> 'payload' -> 'cursor' = 'null'::jsonb
+           and data -> 'payload' -> 'alert' ->> 'eventId' = $2`,
+        [QUOTA_ALERT_QUEUE, threshold.id],
+      ),
+    );
+    expect(firstPage.rows).toEqual([
+      {
+        payload: {
+          kind: 'page',
+          alert: {
+            eventId: threshold.id,
+            metric: 'seats',
+            thresholdPercent: 80,
+            used: 4,
+            limit: 5,
+          },
+          cursor: null,
+        },
+      },
+    ]);
     expect(quotaPages).toEqual([undefined, 'fixture-next-page']);
     expect(quotaLookups.toSorted()).toEqual(
       [emailOnly, emailOnly, inboxOnly, revoked, revoked].sort(),
@@ -1137,18 +1164,48 @@ describe('activity and quota email delivery', () => {
     return details.filter(({ To }) => To.some(({ Address }) => Address === address));
   }
 
-  /** Waits until every quota job of an organization completed, and returns their count. */
-  async function settledQuotaJobs(organizationId: string, expected: number): Promise<void> {
-    const system = app().get(SystemTransactionRunner);
-    await vi.waitFor(async () => {
-      const result = await system.run(({ client }) =>
+  /** Reads the queue and state of the quota jobs of an organization, on both quota queues. */
+  async function quotaJobs(
+    organizationId: string,
+  ): Promise<readonly { readonly name: string; readonly state: string }[]> {
+    const result = await app()
+      .get(SystemTransactionRunner)
+      .run(({ client }) =>
         client.query(
-          `select state from pgboss.job where name = $1 and data ->> 'organizationId' = $2`,
-          [QUOTA_ALERT_QUEUE, organizationId],
+          `select name, state from pgboss.job
+            where name in ($1, $2) and data ->> 'organizationId' = $3
+            order by name`,
+          [QUOTA_ALERT_QUEUE, QUOTA_ALERT_V2_QUEUE, organizationId],
         ),
       );
-      expect(result.rows).toEqual(Array.from({ length: expected }, () => ({ state: 'completed' })));
+    return z.object({ name: z.string(), state: z.string() }).array().parse(result.rows);
+  }
+
+  /** Waits until the given number of quota jobs of an organization completed on one queue. */
+  async function settledQuotaJobs(
+    organizationId: string,
+    queue: string,
+    expected: number,
+  ): Promise<void> {
+    await vi.waitFor(async () => {
+      expect(await quotaJobs(organizationId)).toEqual(
+        Array.from({ length: expected }, () => ({ name: queue, state: 'completed' })),
+      );
     }, WAIT);
+  }
+
+  /** Reads the crossing receipts of an organization. */
+  async function crossingReceipts(organizationId: string): Promise<readonly unknown[]> {
+    return app()
+      .get(SystemTransactionRunner)
+      .run(async ({ client }) => {
+        const result = await client.query(
+          `select metric, quota_version::int as version, source_event_id
+             from quota_alert_crossings where organization_id = $1`,
+          [organizationId],
+        );
+        return result.rows;
+      });
   }
 
   /** Reads the Inbox receipts of an organization. */
@@ -1174,15 +1231,8 @@ describe('activity and quota email delivery', () => {
     await new Promise((resolve) => setTimeout(resolve, 2_000));
 
     expect(() => nats('consumer', 'info', 'EVENTS', QUOTA_V2_CONSUMER, '--json')).toThrow();
-    const staged = await app()
-      .get(SystemTransactionRunner)
-      .run(({ client }) =>
-        client.query(
-          `select id from pgboss.job where name = $1 and data ->> 'organizationId' = $2`,
-          [QUOTA_ALERT_QUEUE, organizationId],
-        ),
-      );
-    expect(staged.rows).toEqual([]);
+    expect(await quotaJobs(organizationId)).toEqual([]);
+    expect(await crossingReceipts(organizationId)).toEqual([]);
     expect(await quotaEmailsTo('quota-v2-off@example.test')).toEqual([]);
   }, 100_000);
 
@@ -1197,16 +1247,20 @@ describe('activity and quota email delivery', () => {
     publish(QUOTA_THRESHOLD_REACHED_V2, monthly);
     publish(QUOTA_THRESHOLD_REACHED_V2, monthly);
     await waitUntilHandled('notify-quota-threshold-v2');
-    await settledQuotaJobs(organizationId, 8);
+    await settledQuotaJobs(organizationId, QUOTA_ALERT_V2_QUEUE, 8);
 
     const emails = await quotaEmailsTo(address);
     expect(emails).toHaveLength(1);
     const [email] = emails;
     expect(email?.Subject).toBe('Monthly API calls almost used up');
     expect(email?.Text).toContain(
-      'Your organization has used 80% of its API calls for December 2026 (400,120 of 500,000). The allowance resets on January 1, 2027.',
+      'Your organization has passed 80% of its API calls for December 2026: 400,120 of 500,000 used. The allowance resets on January 1, 2027.',
     );
+    expect(email?.HTML).toContain('API calls: 400,120 of 500,000 used in December 2026.');
     expect(email?.HTML).toContain(`${WEB_APP}/org/quotas`);
+    expect(await crossingReceipts(organizationId)).toEqual([
+      { metric: 'api-calls', version: 1, source_event_id: monthly.id },
+    ]);
     expect(await quotaReceipts(organizationId)).toEqual([{ recipient_id: inboxOnly }]);
     expect(logs.join('\n')).not.toContain(address);
   }, 100_000);
@@ -1235,15 +1289,70 @@ describe('activity and quota email delivery', () => {
     });
 
     publish(QUOTA_THRESHOLD_REACHED_V1, v1);
-    publish(QUOTA_THRESHOLD_REACHED_V2, v2);
     await waitUntilHandled('notify-quota-threshold');
+    await settledQuotaJobs(organizationId, QUOTA_ALERT_QUEUE, 8);
+    // The queue's retention deletes the jobs well before the receipt: the twin still finds it.
+    await app()
+      .get(SystemTransactionRunner)
+      .run(({ client }) =>
+        client.query(
+          `delete from pgboss.job where name in ($1, $2) and data ->> 'organizationId' = $3`,
+          [QUOTA_ALERT_QUEUE, QUOTA_ALERT_V2_QUEUE, organizationId],
+        ),
+      );
+    publish(QUOTA_THRESHOLD_REACHED_V2, v2);
     await waitUntilHandled('notify-quota-threshold-v2');
-    await settledQuotaJobs(organizationId, 8);
 
+    expect(await quotaJobs(organizationId)).toEqual([]);
+    expect(await crossingReceipts(organizationId)).toEqual([
+      { metric: 'seats', version: 4, source_event_id: v1.id },
+    ]);
     const emails = await quotaEmailsTo(address);
     expect(emails).toHaveLength(1);
     expect(emails[0]?.Subject).toBe('Limite de sièges proche');
     expect(emails[0]?.Text).toContain('8 sur 10 sièges');
+    expect(await quotaReceipts(organizationId)).toEqual([{ recipient_id: inboxOnly }]);
+  }, 100_000);
+
+  it('alerts once when the v1 and v2 events of one storage crossing arrive together', async () => {
+    const address = 'quota-storage-twins@example.test';
+    const { organizationId, inboxOnly } = await quotaOrganization(address);
+    const v1 = quotaThresholdReachedV1Schema.parse({
+      id: randomUUID(),
+      occurredAt: new Date().toISOString(),
+      organizationId,
+      actor: { type: 'system', id: 'billing-service' },
+      version: 2,
+      metric: 'storage',
+      thresholdPercent: 80,
+      used: 4_000_000_000,
+      limit: 5_000_000_000,
+    });
+    const v2 = thresholdV2(organizationId, {
+      occurredAt: v1.occurredAt,
+      version: 2,
+      metric: 'storage',
+      used: 4_000_000_000,
+      limit: 5_000_000_000,
+      periodStart: null,
+    });
+
+    publish(QUOTA_THRESHOLD_REACHED_V1, v1);
+    publish(QUOTA_THRESHOLD_REACHED_V2, v2);
+    await waitUntilHandled('notify-quota-threshold');
+    await waitUntilHandled('notify-quota-threshold-v2');
+
+    const receipts = z
+      .object({ metric: z.literal('storage'), version: z.literal(2), source_event_id: z.uuid() })
+      .array()
+      .length(1)
+      .parse(await crossingReceipts(organizationId));
+    const winner =
+      receipts[0]?.source_event_id === v1.id ? QUOTA_ALERT_QUEUE : QUOTA_ALERT_V2_QUEUE;
+    await settledQuotaJobs(organizationId, winner, 8);
+    const emails = await quotaEmailsTo(address);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]?.Subject).toBe('Storage almost full');
     expect(await quotaReceipts(organizationId)).toEqual([{ recipient_id: inboxOnly }]);
   }, 100_000);
 
@@ -1265,13 +1374,49 @@ describe('activity and quota email delivery', () => {
       );
       expect(receipt.rows).toEqual([{ event_id: unknown.id }]);
     }, WAIT);
-    const staged = await system.run(({ client }) =>
-      client.query(`select id from pgboss.job where name = $1 and data ->> 'organizationId' = $2`, [
-        QUOTA_ALERT_QUEUE,
-        organizationId,
-      ]),
-    );
-    expect(staged.rows).toEqual([]);
+    expect(await quotaJobs(organizationId)).toEqual([]);
+    expect(await crossingReceipts(organizationId)).toEqual([]);
     expect(await quotaEmailsTo(address)).toEqual([]);
+  }, 100_000);
+
+  it('erases crossing receipts 30 days after they were recorded and keeps the others', async () => {
+    const system = app().get(SystemTransactionRunner);
+    const organizationId = randomUUID();
+    await system.run(({ client }) =>
+      client.query(
+        `insert into quota_alert_crossings
+           (organization_id, metric, quota_version, source_event_id, created_at)
+         values ($1, 'seats', 1, gen_random_uuid(), now() - interval '31 days'),
+                ($1, 'seats', 2, gen_random_uuid(), now() - interval '29 days')`,
+        [organizationId],
+      ),
+    );
+
+    await app().get(EraseQuotaCrossingsHandler).handle({
+      id: randomUUID(),
+      queue: 'quota.erase-crossings',
+      payload: null,
+      organizationId: null,
+      attempt: 1,
+      signal: new AbortController().signal,
+    });
+
+    expect(await crossingReceipts(organizationId)).toEqual([
+      { metric: 'seats', version: 2, source_event_id: expect.any(String) as string },
+    ]);
+    const seenByAnotherOrganization = await runWithOrganizationContext(
+      { organizationId: randomUUID(), actor: { type: 'system', id: null }, role: null, scopes: [] },
+      () =>
+        app()
+          .get(TenantTransactionRunner)
+          .run(async ({ client }) => {
+            const result = await client.query(
+              'select count(*)::int as total from quota_alert_crossings where organization_id = $1',
+              [organizationId],
+            );
+            return (result.rows[0] as { readonly total: number }).total;
+          }),
+    );
+    expect(seenByAnotherOrganization).toBe(0);
   }, 100_000);
 });

@@ -35,7 +35,7 @@ async function setup(): Promise<{
   readonly deliver: (event: QuotaThresholdReachedV2) => Promise<void>;
 }> {
   const subscribe = vi.fn<EventConsumers['subscribe']>().mockResolvedValue(undefined);
-  const execute = vi.fn<RequestQuotaAlert['execute']>().mockResolvedValue(undefined);
+  const execute = vi.fn<RequestQuotaAlert['execute']>().mockResolvedValue('staged');
   await new QuotaThresholdReachedV2Handler({ subscribe }, { execute }).onApplicationBootstrap();
   const [call] = subscribe.mock.calls;
   if (call === undefined) throw new Error('The handler did not subscribe.');
@@ -81,13 +81,13 @@ describe('QuotaThresholdReachedV2Handler', () => {
 
     expect(execute).toHaveBeenCalledExactlyOnceWith({
       organizationId: atelierNordApiCalls.organizationId,
+      quotaVersion: 1,
       alert: {
         eventId: atelierNordApiCalls.id,
         metric: 'api-calls',
         thresholdPercent: 80,
         used: 400_120,
         limit: 500_000,
-        version: 1,
         periodStart: '2026-12-01T00:00:00Z',
       },
     });

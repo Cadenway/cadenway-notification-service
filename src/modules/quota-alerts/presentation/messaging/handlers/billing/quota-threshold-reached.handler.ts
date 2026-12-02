@@ -9,8 +9,9 @@ import type { RequestQuotaAlert } from '../../../../application/use-cases/comman
 
 /**
  * Persists a seat or storage threshold alert from `quota.threshold-reached.v1` after the installed
- * Billing fact is validated. It keeps running beside the v2 consumer: both stage the crossing under
- * the same organization, metric and version, so the twins of one crossing alert once.
+ * Billing fact is validated, on the `quota.alert` queue. It keeps running beside the v2 consumer:
+ * both claim the crossing by organization, metric and quota version, so the twins of one crossing
+ * alert once.
  */
 export class QuotaThresholdReachedHandler implements OnApplicationBootstrap {
   // #region Constructor
@@ -34,13 +35,13 @@ export class QuotaThresholdReachedHandler implements OnApplicationBootstrap {
         if (event.actor.type !== 'system' || event.actor.id !== 'billing-service') return;
         await this.request.execute({
           organizationId: event.organizationId,
+          quotaVersion: event.version,
           alert: {
             eventId: event.id,
             metric: event.metric,
             thresholdPercent: event.thresholdPercent,
             used: event.used,
             limit: event.limit,
-            version: event.version,
             periodStart: null,
           },
         });

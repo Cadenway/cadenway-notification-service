@@ -112,7 +112,12 @@ interface CompiledEmail {
  * @type {CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice'}
  */
 type TemplateName =
-  CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice' | 'sales-request';
+  | CodeEmailTemplate
+  | 'invitation'
+  | SecurityEmailTemplate
+  | 'activity-notice'
+  | 'quota-alert'
+  | 'sales-request';
 
 /**
  * Constant TEMPLATES
@@ -140,6 +145,7 @@ const TEMPLATES: readonly TemplateName[] = [
   'security-key-added',
   'security-key-removed',
   'activity-notice',
+  'quota-alert',
   'sales-request',
 ];
 
@@ -406,8 +412,8 @@ export class HandlebarsEmailRenderer
   }
 
   /**
-   * Reuses the notice layout for the quota reading and the link to Organization › Quotas. The copy
-   * is English, with the French translation for an account whose language is French only. The
+   * Renders the quota alert, with a short preheader apart from the reading and the link to
+   * Organization › Quotas. The copy is English, with the French translation for an account whose language is French only. The
    * French seat and storage copy is the one this service always sent. The monthly allowances of
    * API calls and automation runs name the measured UTC month and the first day of the next one,
    * when the allowance starts again from zero.
@@ -435,26 +441,22 @@ export class HandlebarsEmailRenderer
     const format = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en');
     const percent = format.format(thresholdPercent);
     const usage = `${format.format(used)} ${locale === 'fr' ? 'sur' : 'of'} ${format.format(limit)}`;
-    const wording =
+    return this.renderQuota(
+      locale,
       locale === 'fr'
         ? {
             title: storage ? 'Stockage presque plein' : 'Limite de sièges proche',
-            preview: `${storage ? 'Le stockage' : 'Le nombre de sièges utilisés'} a atteint le seuil de ${percent} % pour votre organisation (${usage} ${storage ? 'octets' : 'sièges'}).`,
-            openLabel: 'Gérer les quotas',
-            preferencesLabel: 'Gérer mes notifications',
+            preheader: storage
+              ? `Stockage : ${usage} octets utilisés.`
+              : `Sièges : ${usage} utilisés.`,
+            summary: `${storage ? 'Le stockage' : 'Le nombre de sièges utilisés'} a atteint le seuil de ${percent} % pour votre organisation (${usage} ${storage ? 'octets' : 'sièges'}).`,
           }
         : {
             title: storage ? 'Storage almost full' : 'Seat limit almost reached',
-            preview: `${storage ? 'Storage' : 'The number of seats in use'} has reached the ${percent}% threshold for your organization (${usage} ${storage ? 'bytes' : 'seats'}).`,
-            openLabel: 'Manage quotas',
-            preferencesLabel: 'Manage notifications',
-          };
-    return this.render('activity-notice', {
-      ...wording,
-      language: locale,
-      appUrl: `${this.webAppUrl}/org/quotas`,
-      preferencesUrl: `${this.webAppUrl}/account/notifications`,
-    });
+            preheader: storage ? `Storage: ${usage} bytes used.` : `Seats: ${usage} in use.`,
+            summary: `${storage ? 'Storage' : 'The number of seats in use'} has reached the ${percent}% threshold for your organization (${usage} ${storage ? 'bytes' : 'seats'}).`,
+          },
+    );
   }
 
   /**
@@ -515,40 +517,57 @@ export class HandlebarsEmailRenderer
     const period =
       start === null || Number.isNaN(start.getTime()) ? null : quotaPeriod(locale, start);
     const percent = number.format(thresholdPercent);
-    const usage = `${number.format(used)} ${locale === 'en' ? 'of' : 'sur'} ${number.format(limit)}`;
-    const wording =
-      locale === 'en'
-        ? {
-            title:
-              metric === 'api-calls'
-                ? 'Monthly API calls almost used up'
-                : 'Monthly automation runs almost used up',
-            preview: `Your organization has used ${percent}% of its ${
-              metric === 'api-calls' ? 'API calls' : 'automation runs'
-            } for ${period?.month ?? 'this month'} (${usage}).${
-              period === null ? '' : ` The allowance resets on ${period.reset}.`
-            }`,
-            openLabel: 'Manage quotas',
-            preferencesLabel: 'Manage notifications',
-          }
-        : {
-            title:
-              metric === 'api-calls'
-                ? 'Appels d’API du mois presque épuisés'
-                : 'Exécutions d’automatisations du mois presque épuisées',
-            preview: `Votre organisation a utilisé ${percent} % de ses ${
-              metric === 'api-calls' ? 'appels d’API' : 'exécutions d’automatisations'
-            } ${period === null ? 'ce mois-ci' : `${/^[aeiou]/u.test(period.month) ? 'd’' : 'de '}${period.month}`} (${usage}).${
-              period === null ? '' : ` Le quota repart de zéro le ${period.reset}.`
-            }`,
-            openLabel: 'Gérer les quotas',
-            preferencesLabel: 'Gérer mes notifications',
-          };
-    return this.render('activity-notice', {
+    const apiCalls = metric === 'api-calls';
+    if (locale === 'en') {
+      const usage = `${number.format(used)} of ${number.format(limit)}`;
+      const label = apiCalls ? 'API calls' : 'automation runs';
+      return this.renderQuota(locale, {
+        title: apiCalls
+          ? 'Monthly API calls almost used up'
+          : 'Monthly automation runs almost used up',
+        preheader: `${apiCalls ? 'API calls' : 'Automation runs'}: ${usage} used ${
+          period === null ? 'this month' : `in ${period.month}`
+        }.`,
+        summary: `Your organization has passed ${percent}% of its ${label} for ${
+          period?.month ?? 'this month'
+        }: ${usage} used.${period === null ? '' : ` The allowance resets on ${period.reset}.`}`,
+      });
+    }
+    const usage = `${number.format(used)} sur ${number.format(limit)}`;
+    const usedWord = apiCalls ? 'utilisés' : 'utilisées';
+    const label = apiCalls ? 'appels d’API' : 'exécutions d’automatisations';
+    const ofMonth =
+      period === null
+        ? 'ce mois-ci'
+        : `${/^[aeiou]/u.test(period.month) ? 'd’' : 'de '}${period.month}`;
+    return this.renderQuota(locale, {
+      title: apiCalls
+        ? 'Appels d’API du mois presque épuisés'
+        : 'Exécutions d’automatisations du mois presque épuisées',
+      preheader: `${apiCalls ? 'Appels d’API' : 'Automatisations'} : ${usage} ${
+        apiCalls ? 'utilisés' : 'exécutions'
+      } ${period === null ? 'ce mois-ci' : `en ${period.month}`}.`,
+      summary: `Votre organisation a dépassé ${percent} % de ses ${label} ${ofMonth} : ${usage} ${usedWord}.${
+        period === null ? '' : ` Le quota repart de zéro le ${period.reset}.`
+      }`,
+    });
+  }
+
+  /**
+   * Renders the quota alert template: its title as subject, a short preheader, the reading and the
+   * links to Organization › Quotas and to the notification settings, in the given language.
+   */
+  private renderQuota(
+    locale: 'en' | 'fr',
+    wording: { readonly title: string; readonly preheader: string; readonly summary: string },
+  ): RenderedEmail {
+    return this.render('quota-alert', {
       ...wording,
       language: locale,
+      openLabel: locale === 'fr' ? 'Gérer les quotas' : 'Manage quotas',
       appUrl: `${this.webAppUrl}/org/quotas`,
       preferencesUrl: `${this.webAppUrl}/account/notifications`,
+      preferencesLabel: locale === 'fr' ? 'Gérer mes notifications' : 'Manage notifications',
     });
   }
 

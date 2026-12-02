@@ -18,13 +18,6 @@ export interface QuotaAlert {
   /** The committed plan limit or monthly allowance. */
   readonly limit: number;
 
-  /**
-   * Billing's quota version of the crossing for the organization and metric, shared by the v1 and
-   * v2 events of one seat or storage crossing. `null` only in a job staged by an earlier release,
-   * which keyed the crossing by its event.
-   */
-  readonly version: number | null;
-
   /** First instant (ISO 8601, UTC) of the measured month of a monthly allowance, otherwise null. */
   readonly periodStart: string | null;
   // #endregion

@@ -16,9 +16,9 @@ mockup or new copy in its style, plus a notice for organization quotas:
   deux étapes activée" and, as new copy, its deactivation, a replaced authenticator app,
   regenerated backup codes, and a security key added or removed;
 - a generic activity notice, with an authorized count and no private task content;
-- a quota notice for the current administrators of an organization when usage reaches its threshold,
-  in English, or in French for a French account; the monthly API call and automation run allowances
-  name the month and its reset date;
+- a quota notice for the current administrators of an organization when usage reaches its threshold
+  (new copy, `quota-alert`), in English, or in French for a French account, with a short preheader of
+  the counts; the monthly API call and automation run allowances name the month and its reset date;
 - an English e-mail to the sales mailbox for each Enterprise sales request (new copy, `sales-request`).
 
 It owns the send logs of these e-mails, the content of the ones not sent yet, their templates and

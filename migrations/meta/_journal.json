@@ -106,6 +106,13 @@
       "when": 1796166490087,
       "tag": "0014_sales_request_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796184534769,
+      "tag": "0015_quota_alert_crossings",
+      "breakpoints": true
     }
   ]
 }

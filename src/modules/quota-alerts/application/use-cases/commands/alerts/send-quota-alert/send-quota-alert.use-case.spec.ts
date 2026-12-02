@@ -13,7 +13,6 @@ const input: SendQuotaAlertInput = {
     thresholdPercent: 80,
     used: 1_600_000_000,
     limit: 2_000_000_000,
-    version: 2,
     periodStart: null,
   },
 };
