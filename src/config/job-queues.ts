@@ -170,8 +170,24 @@ export const STAGE_ACTIVITY_EMAIL_QUEUE: string = 'activity.stage-email';
 /** Rechecks and dispatches one generation of a scheduled activity email occurrence. */
 export const SEND_ACTIVITY_EMAIL_QUEUE: string = 'activity.send-email';
 
-/** Discovers a bounded quota recipient page or delivers to one current administrator. */
+/**
+ * Discovers a bounded quota recipient page or delivers to one current administrator, for the
+ * crossings of `quota.threshold-reached.v1`. Its payloads keep the shape of the releases before
+ * v2, so a rollback still works them.
+ */
 export const QUOTA_ALERT_QUEUE: string = 'quota.alert';
+
+/**
+ * The same work as `quota.alert` for the crossings of `quota.threshold-reached.v2`, whose alerts
+ * carry the measured month of a monthly allowance. Only releases that consume v2 work it.
+ */
+export const QUOTA_ALERT_V2_QUEUE: string = 'quota.alert.v2';
+
+/** System sweep that erases the quota crossing receipts past their retention. */
+export const ERASE_QUOTA_CROSSINGS_QUEUE: string = 'quota.erase-crossings';
+
+/** Runs the quota crossing sweep every hour, at half past, in UTC. */
+export const ERASE_QUOTA_CROSSINGS_CRON: string = '30 * * * *';
 
 /**
  * Sends one recorded Enterprise sales request to the sales mailbox. The payload is the id of its
@@ -414,5 +430,26 @@ export const jobQueues: readonly JobQueueDeclaration[] = [
     retentionSeconds: 86_400,
     deleteAfterSeconds: 604_800,
     deadLetterRetentionSeconds: 604_800,
+  },
+  {
+    name: QUOTA_ALERT_V2_QUEUE,
+    retryLimit: 4,
+    retryDelaySeconds: 10,
+    retryBackoff: true,
+    retryDelayMaxSeconds: 120,
+    expireInSeconds: 120,
+    retentionSeconds: 86_400,
+    deleteAfterSeconds: 604_800,
+    deadLetterRetentionSeconds: 604_800,
+  },
+  {
+    name: ERASE_QUOTA_CROSSINGS_QUEUE,
+    retryLimit: 2,
+    retryDelaySeconds: 30,
+    retryBackoff: false,
+    expireInSeconds: 60,
+    retentionSeconds: 900,
+    deleteAfterSeconds: 3_600,
+    deadLetterRetentionSeconds: 86_400,
   },
 ];

@@ -37,6 +37,9 @@ import { z } from 'zod';
  * - `IDENTITY_SERVICE_URL` and `INTERNAL_TOKEN_PRIVATE_JWK`: configure both to bind the Identity
  *   recipient reader. Both absent keeps activity email dormant. The issuer is `notification-service`.
  * - `ORGANIZATION_SERVICE_URL`: enables quota recipient verification when Identity delivery is configured.
+ * - `QUOTA_ALERTS_V2_ENABLED`: `true` adds the `quota.threshold-reached.v2` consumer, which also
+ *   alerts on the monthly API call and automation run allowances, beside the v1 one. Defaults to
+ *   `false`. It takes effect only where quota alerts run (Organization and Identity configured).
  * - `TASK_SERVICE_URL`: enables live Task authority checks for automation notices when the
  *   Notification signer is configured and Task trusts its public key.
  *
@@ -57,6 +60,7 @@ export type AppConfig = BaseConfig &
     readonly IDENTITY_SERVICE_URL?: string;
     readonly ORGANIZATION_SERVICE_URL?: string;
     readonly TASK_SERVICE_URL?: string;
+    readonly QUOTA_ALERTS_V2_ENABLED: boolean;
   };
 
 /**
@@ -215,6 +219,10 @@ export const appConfigSchema: z.ZodType<AppConfig> = z
     IDENTITY_SERVICE_URL: serviceOrigin('Identity').optional(),
     ORGANIZATION_SERVICE_URL: serviceOrigin('Organization').optional(),
     TASK_SERVICE_URL: serviceOrigin('Task').optional(),
+    QUOTA_ALERTS_V2_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     SMTP_HOST: z.string().min(1),
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
     SMTP_ALLOW_INSECURE_LOCAL: z

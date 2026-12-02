@@ -7,6 +7,7 @@ import type { InvitationEmailRenderer } from '../../../application/ports/outboun
 import type { SecurityEmailMessage } from '../../../application/models/security-email/security-email-message.model.js';
 import type { SecurityEmailRenderer } from '../../../application/ports/outbound/templates/security-email/security-email-renderer.port.js';
 import type { ActivityNoticeRenderer } from '../../../application/ports/outbound/templates/activity-notice/activity-notice-renderer.port.js';
+import type { QuotaAlertEmailMessage } from '../../../application/models/quota-alert/quota-alert-email-message.model.js';
 import type { QuotaAlertRenderer } from '../../../application/ports/outbound/templates/quota-alert/quota-alert-renderer.port.js';
 import type { SalesRequestEmailMessage } from '../../../application/models/sales-request/sales-request-email-message.model.js';
 import type { SalesRequestRenderer } from '../../../application/ports/outbound/templates/sales-request/sales-request-renderer.port.js';
@@ -111,7 +112,12 @@ interface CompiledEmail {
  * @type {CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice'}
  */
 type TemplateName =
-  CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | 'activity-notice' | 'sales-request';
+  | CodeEmailTemplate
+  | 'invitation'
+  | SecurityEmailTemplate
+  | 'activity-notice'
+  | 'quota-alert'
+  | 'sales-request';
 
 /**
  * Constant TEMPLATES
@@ -139,6 +145,7 @@ const TEMPLATES: readonly TemplateName[] = [
   'security-key-added',
   'security-key-removed',
   'activity-notice',
+  'quota-alert',
   'sales-request',
 ];
 
@@ -181,6 +188,35 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 /**
+ * Names the UTC calendar month of a monthly allowance and the first day of the next month, when
+ * Billing starts counting again from zero: `December 2026` and `January 1, 2027` in English,
+ * `décembre 2026` and `1er janvier 2027` in French.
+ */
+function quotaPeriod(
+  locale: 'en' | 'fr',
+  start: Date,
+): { readonly month: string; readonly reset: string } {
+  const month = new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const next = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  return {
+    month: month.format(start),
+    reset:
+      locale === 'en'
+        ? new Intl.DateTimeFormat('en', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(next)
+        : `1er ${month.format(next)}`,
+  };
+}
+
+/**
  * Class HandlebarsEmailRenderer
  *
  * @description
@@ -193,8 +229,8 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
  * The French copy is the one of the Emails artboard of the mockup, adapted to a 6-digit code for
  * the code e-mails; the e-mails the artboard lacks (the address-change code, the notice to the
  * previous address, the cancelled deletion, the changes of the two-step verification but its
- * activation) are new copy in its style. Activity notices have French and English copy, with
- * French as the default for other account languages.
+ * activation) are new copy in its style. Activity notices have English copy, with the French
+ * translation for an account whose language is French only.
  */
 export class HandlebarsEmailRenderer
   implements
@@ -346,9 +382,12 @@ export class HandlebarsEmailRenderer
     });
   }
 
-  /** Uses only a localized count and links to authenticated app pages. */
+  /**
+   * Uses only a localized count and links to authenticated app pages. The copy is English, with the
+   * French translation for an account whose language is French only.
+   */
   public renderActivityNotice(language: string, count: number): RenderedEmail {
-    const locale = language.toLowerCase().split('-', 1)[0] === 'en' ? 'en' : 'fr';
+    const locale = language.toLowerCase().split('-', 1)[0] === 'fr' ? 'fr' : 'en';
     const displayCount = new Intl.NumberFormat(locale).format(count);
     const wording =
       locale === 'en'
@@ -372,27 +411,52 @@ export class HandlebarsEmailRenderer
     });
   }
 
-  /** Reuses the notice layout for the quota reading and settings link. */
-  public renderQuotaAlert(
-    metric: 'seats' | 'storage',
-    thresholdPercent: number,
-    used: number,
-    limit: number,
-  ): RenderedEmail {
-    const format = new Intl.NumberFormat('fr-FR');
+  /**
+   * Renders the quota alert, with a short preheader apart from the reading and the link to
+   * Organization › Quotas. The copy is English, with the French translation for an account whose language is French only. The
+   * French seat and storage copy is the one this service always sent. The monthly allowances of
+   * API calls and automation runs name the measured UTC month and the first day of the next one,
+   * when the allowance starts again from zero.
+   */
+  public renderQuotaAlert({
+    metric,
+    thresholdPercent,
+    used,
+    limit,
+    periodStart,
+    language,
+  }: QuotaAlertEmailMessage): RenderedEmail {
+    const locale = language.toLowerCase().split('-', 1)[0] === 'fr' ? 'fr' : 'en';
+    if (metric === 'api-calls' || metric === 'automation-runs') {
+      return this.renderMonthlyQuotaAlert(
+        metric,
+        thresholdPercent,
+        used,
+        limit,
+        periodStart,
+        locale,
+      );
+    }
     const storage = metric === 'storage';
-    const title = storage ? 'Stockage presque plein' : 'Limite de sièges proche';
-    const subject = storage ? 'Le stockage' : 'Le nombre de sièges utilisés';
-    const unit = storage ? 'octets' : 'sièges';
-    return this.render('activity-notice', {
-      title,
-      language: 'fr',
-      preview: `${subject} a atteint le seuil de ${format.format(thresholdPercent)} % pour votre organisation (${format.format(used)} sur ${format.format(limit)} ${unit}).`,
-      openLabel: 'Gérer les quotas',
-      appUrl: `${this.webAppUrl}/org/quotas`,
-      preferencesUrl: `${this.webAppUrl}/account/notifications`,
-      preferencesLabel: 'Gérer mes notifications',
-    });
+    const format = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en');
+    const percent = format.format(thresholdPercent);
+    const usage = `${format.format(used)} ${locale === 'fr' ? 'sur' : 'of'} ${format.format(limit)}`;
+    return this.renderQuota(
+      locale,
+      locale === 'fr'
+        ? {
+            title: storage ? 'Stockage presque plein' : 'Limite de sièges proche',
+            preheader: storage
+              ? `Stockage : ${usage} octets utilisés.`
+              : `Sièges : ${usage} utilisés.`,
+            summary: `${storage ? 'Le stockage' : 'Le nombre de sièges utilisés'} a atteint le seuil de ${percent} % pour votre organisation (${usage} ${storage ? 'octets' : 'sièges'}).`,
+          }
+        : {
+            title: storage ? 'Storage almost full' : 'Seat limit almost reached',
+            preheader: storage ? `Storage: ${usage} bytes used.` : `Seats: ${usage} in use.`,
+            summary: `${storage ? 'Storage' : 'The number of seats in use'} has reached the ${percent}% threshold for your organization (${usage} ${storage ? 'bytes' : 'seats'}).`,
+          },
+    );
   }
 
   /**
@@ -433,6 +497,77 @@ export class HandlebarsEmailRenderer
         message.replyTo === null
           ? 'The request carries no address to answer.'
           : `Reply to this e-mail to answer ${message.replyTo}.`,
+    });
+  }
+
+  /**
+   * Renders a monthly allowance alert. A crossing without its month, which the contract does not
+   * allow for these metrics, still renders, without the month and the reset date.
+   */
+  private renderMonthlyQuotaAlert(
+    metric: 'api-calls' | 'automation-runs',
+    thresholdPercent: number,
+    used: number,
+    limit: number,
+    periodStart: string | null,
+    locale: 'en' | 'fr',
+  ): RenderedEmail {
+    const number = new Intl.NumberFormat(locale);
+    const start = periodStart === null ? null : new Date(periodStart);
+    const period =
+      start === null || Number.isNaN(start.getTime()) ? null : quotaPeriod(locale, start);
+    const percent = number.format(thresholdPercent);
+    const apiCalls = metric === 'api-calls';
+    if (locale === 'en') {
+      const usage = `${number.format(used)} of ${number.format(limit)}`;
+      const label = apiCalls ? 'API calls' : 'automation runs';
+      return this.renderQuota(locale, {
+        title: apiCalls
+          ? 'Monthly API calls almost used up'
+          : 'Monthly automation runs almost used up',
+        preheader: `${apiCalls ? 'API calls' : 'Automation runs'}: ${usage} used ${
+          period === null ? 'this month' : `in ${period.month}`
+        }.`,
+        summary: `Your organization has passed ${percent}% of its ${label} for ${
+          period?.month ?? 'this month'
+        }: ${usage} used.${period === null ? '' : ` The allowance resets on ${period.reset}.`}`,
+      });
+    }
+    const usage = `${number.format(used)} sur ${number.format(limit)}`;
+    const usedWord = apiCalls ? 'utilisés' : 'utilisées';
+    const label = apiCalls ? 'appels d’API' : 'exécutions d’automatisations';
+    const ofMonth =
+      period === null
+        ? 'ce mois-ci'
+        : `${/^[aeiou]/u.test(period.month) ? 'd’' : 'de '}${period.month}`;
+    return this.renderQuota(locale, {
+      title: apiCalls
+        ? 'Appels d’API du mois presque épuisés'
+        : 'Exécutions d’automatisations du mois presque épuisées',
+      preheader: `${apiCalls ? 'Appels d’API' : 'Automatisations'} : ${usage} ${
+        apiCalls ? 'utilisés' : 'exécutions'
+      } ${period === null ? 'ce mois-ci' : `en ${period.month}`}.`,
+      summary: `Votre organisation a dépassé ${percent} % de ses ${label} ${ofMonth} : ${usage} ${usedWord}.${
+        period === null ? '' : ` Le quota repart de zéro le ${period.reset}.`
+      }`,
+    });
+  }
+
+  /**
+   * Renders the quota alert template: its title as subject, a short preheader, the reading and the
+   * links to Organization › Quotas and to the notification settings, in the given language.
+   */
+  private renderQuota(
+    locale: 'en' | 'fr',
+    wording: { readonly title: string; readonly preheader: string; readonly summary: string },
+  ): RenderedEmail {
+    return this.render('quota-alert', {
+      ...wording,
+      language: locale,
+      openLabel: locale === 'fr' ? 'Gérer les quotas' : 'Manage quotas',
+      appUrl: `${this.webAppUrl}/org/quotas`,
+      preferencesUrl: `${this.webAppUrl}/account/notifications`,
+      preferencesLabel: locale === 'fr' ? 'Gérer mes notifications' : 'Manage notifications',
     });
   }
 

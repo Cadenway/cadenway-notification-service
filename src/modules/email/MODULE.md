@@ -16,7 +16,9 @@ mockup or new copy in its style, plus a notice for organization quotas:
   deux étapes activée" and, as new copy, its deactivation, a replaced authenticator app,
   regenerated backup codes, and a security key added or removed;
 - a generic activity notice, with an authorized count and no private task content;
-- a quota notice for the current administrators of an organization when usage reaches 80%;
+- a quota notice for the current administrators of an organization when usage reaches its threshold
+  (new copy, `quota-alert`), in English, or in French for a French account, with a short preheader of
+  the counts; the monthly API call and automation run allowances name the month and its reset date;
 - an English e-mail to the sales mailbox for each Enterprise sales request (new copy, `sales-request`).
 
 It owns the send logs of these e-mails, the content of the ones not sent yet, their templates and
@@ -221,8 +223,8 @@ send the invitation again.
 ## Decisions
 
 - **Activity notice.** The generic subject accompanies an authorized count and authenticated app
-  links. French follows the style of the Emails artboard. English follows the current account's
-  language tag, with French for other languages. The message is built in memory and sent using an
+  links. The copy is English, with the French translation, in the style of the Emails artboard,
+  only for an account whose language tag is French. The message is built in memory and sent using an
   occurrence-derived Message-ID before the authorization expires. The notification preferences
   footer opens the account settings page. There is no direct unsubscribe endpoint for activity
   notices, so they advertise no automated unsubscribe action.
