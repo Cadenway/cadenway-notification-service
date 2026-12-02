@@ -67,6 +67,5 @@ may not yet publish v2 and during the gap before the new durable exists, and the
 keeps the twins from alerting twice. The order is: grant the v2 durable to the `notification` NATS
 user, deploy this release with the flag off (jobs are already keyed by crossing), set
 `QUOTA_ALERTS_V2_ENABLED`, then enable `BILLING_QUOTA_THRESHOLD_V2_ENABLED` in Billing. The v1 consumer
-and its durable are removed in a later change, once Billing stops publishing v1. Seat and storage
-emails keep their French copy; the monthly allowance emails are English with a French translation
-chosen by the account language, French by default.
+and its durable are removed in a later change, once Billing stops publishing v1. Quota emails are
+English, with the French translation only for an account whose Identity language is French.

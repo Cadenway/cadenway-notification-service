@@ -104,23 +104,61 @@ describe('HandlebarsEmailRenderer', () => {
   );
 
   describe('quota alerts', () => {
-    it('keeps the French seat copy whatever the account language', () => {
-      const email = renderer.renderQuotaAlert({
-        metric: 'seats',
-        thresholdPercent: 80,
-        used: 8,
-        limit: 10,
-        periodStart: null,
-        language: 'en-GB',
-      });
-
-      expect(email.subject).toBe('Limite de sièges proche');
-      expect(email.text).toContain(
+    it.each([
+      [
+        'en-GB',
+        'seats',
+        8,
+        10,
+        'Seat limit almost reached',
+        'The number of seats in use has reached the 80% threshold for your organization (8 of 10 seats).',
+        'Manage quotas',
+      ],
+      [
+        'de-DE',
+        'storage',
+        4_000_000_000,
+        5_000_000_000,
+        'Storage almost full',
+        'Storage has reached the 80% threshold for your organization (4,000,000,000 of 5,000,000,000 bytes).',
+        'Manage quotas',
+      ],
+      [
+        'fr',
+        'seats',
+        8,
+        10,
+        'Limite de sièges proche',
         'Le nombre de sièges utilisés a atteint le seuil de 80 % pour votre organisation (8 sur 10 sièges).',
-      );
-      expect(email.text).toContain(`Gérer les quotas : ${WEB_APP_URL}/org/quotas`);
-    });
+        'Gérer les quotas',
+      ],
+      [
+        'fr-CA',
+        'storage',
+        4_000_000_000,
+        5_000_000_000,
+        'Stockage presque plein',
+        'Le stockage a atteint le seuil de 80 % pour votre organisation (4 000 000 000 sur 5 000 000 000 octets).',
+        'Gérer les quotas',
+      ],
+    ] as const)(
+      'writes the %s %s alert in English, or in French for a French account',
+      (language, metric, used, limit, subject, summary, action) => {
+        const email = renderer.renderQuotaAlert({
+          metric,
+          thresholdPercent: 80,
+          used,
+          limit,
+          periodStart: null,
+          language,
+        });
 
+        expect(email.subject).toBe(subject);
+        expect(email.html).toContain(`lang="${language.startsWith('fr') ? 'fr' : 'en'}"`);
+        expect(email.text.replace(/\s/gu, ' ')).toContain(summary);
+        expect(email.text).toContain(`${action} : ${WEB_APP_URL}/org/quotas`);
+      },
+    );
     it('names the month and the reset date of the API call allowance in English', () => {
       const email = renderer.renderQuotaAlert({
         metric: 'api-calls',
@@ -142,14 +180,14 @@ describe('HandlebarsEmailRenderer', () => {
       expect(email.text).toContain(`Manage notifications : ${WEB_APP_URL}/account/notifications`);
     });
 
-    it('translates the automation run allowance into French for other account languages', () => {
+    it('translates the automation run allowance into French for a French account', () => {
       const email = renderer.renderQuotaAlert({
         metric: 'automation-runs',
         thresholdPercent: 80,
         used: 8_000,
         limit: 10_000,
         periodStart: '2026-04-01T00:00:00Z',
-        language: 'de-DE',
+        language: 'fr-FR',
       });
 
       expect(email.subject).toBe('Exécutions d’automatisations du mois presque épuisées');
@@ -158,6 +196,22 @@ describe('HandlebarsEmailRenderer', () => {
         'Votre organisation a utilisé 80 % de ses exécutions d’automatisations d’avril 2026 (8 000 sur 10 000). Le quota repart de zéro le 1er mai 2026.',
       );
       expect(email.text).toContain(`Gérer les quotas : ${WEB_APP_URL}/org/quotas`);
+    });
+
+    it('writes the automation run allowance in English for any other account language', () => {
+      const email = renderer.renderQuotaAlert({
+        metric: 'automation-runs',
+        thresholdPercent: 80,
+        used: 8_000,
+        limit: 10_000,
+        periodStart: '2026-12-01T00:00:00Z',
+        language: 'de-DE',
+      });
+
+      expect(email.subject).toBe('Monthly automation runs almost used up');
+      expect(email.text).toContain(
+        'Your organization has used 80% of its automation runs for December 2026 (8,000 of 10,000). The allowance resets on January 1, 2027.',
+      );
     });
 
     it('renders a monthly allowance without its month rather than failing', () => {

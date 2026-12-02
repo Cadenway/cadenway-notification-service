@@ -210,6 +210,7 @@ function permit(source: TaskAssignedV1, attempt: Attempt): TaskNotificationDeliv
 
 describe('activity and quota email delivery', () => {
   const knownRecipients = new Map<string, string>();
+  const recipientLanguages = new Map<string, string>();
   const identityReads: string[] = [];
   const logs: string[] = [];
   const quotaLookups: string[] = [];
@@ -278,7 +279,7 @@ describe('activity and quota email delivery', () => {
     }
     const profile = GetNotificationRecipientInternalResponse.parse({
       email,
-      language: 'en-GB',
+      language: recipientLanguages.get(account) ?? 'en-GB',
       timeZone: 'Europe/Paris',
       version: 3,
     });
@@ -1048,8 +1049,8 @@ describe('activity and quota email delivery', () => {
     const [summary] = quota;
     if (summary === undefined) throw new Error('Mailpit did not receive the quota email.');
     const message = mailDetail.parse(await mailpit(`/api/v1/message/${summary.ID}`));
-    expect(message.Subject).toBe('Limite de sièges proche');
-    expect(message.Text).toContain('4 sur 5 sièges');
+    expect(message.Subject).toBe('Seat limit almost reached');
+    expect(message.Text).toContain('(4 of 5 seats)');
     expect(message.HTML).toContain(`${WEB_APP}/org/quotas`);
     expect(message.To).toEqual([{ Address: recipient }]);
     expect(logs.join('\n')).not.toContain(recipient);
@@ -1060,7 +1061,10 @@ describe('activity and quota email delivery', () => {
    * Sets up a fresh organization whose current administrators are one email-only account, one
    * Inbox-only account and an account revoked before delivery, as the Organization fixture pages them.
    */
-  async function quotaOrganization(address: string): Promise<{
+  async function quotaOrganization(
+    address: string,
+    language = 'en-GB',
+  ): Promise<{
     readonly organizationId: string;
     readonly emailOnly: string;
     readonly inboxOnly: string;
@@ -1077,6 +1081,7 @@ describe('activity and quota email delivery', () => {
       current: new Set([emailOnly, inboxOnly]),
     };
     knownRecipients.set(emailOnly, address);
+    recipientLanguages.set(emailOnly, language);
     for (const [id, email] of [
       [emailOnly, true],
       [inboxOnly, false],
@@ -1199,9 +1204,9 @@ describe('activity and quota email delivery', () => {
     expect(logs.join('\n')).not.toContain(address);
   }, 100_000);
 
-  it('alerts once for the v1 and v2 events of one seat crossing', async () => {
+  it('alerts once, in French for a French account, for the v1 and v2 events of one seat crossing', async () => {
     const address = 'quota-seat-twins@example.test';
-    const { organizationId, inboxOnly } = await quotaOrganization(address);
+    const { organizationId, inboxOnly } = await quotaOrganization(address, 'fr');
     const v1 = quotaThresholdReachedV1Schema.parse({
       id: randomUUID(),
       occurredAt: new Date().toISOString(),

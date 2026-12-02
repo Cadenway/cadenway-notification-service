@@ -403,10 +403,10 @@ export class HandlebarsEmailRenderer
   }
 
   /**
-   * Reuses the notice layout for the quota reading and the link to Organization › Quotas. Seats
-   * and storage keep their French copy. The monthly allowances of API calls and automation runs
-   * are written in English, with the French translation for French and other account languages,
-   * as for activity notices: they name the measured UTC month and the first day of the next one,
+   * Reuses the notice layout for the quota reading and the link to Organization › Quotas. The copy
+   * is English, with the French translation for an account whose language is French only. The
+   * French seat and storage copy is the one this service always sent. The monthly allowances of
+   * API calls and automation runs name the measured UTC month and the first day of the next one,
    * when the allowance starts again from zero.
    */
   public renderQuotaAlert({
@@ -417,6 +417,7 @@ export class HandlebarsEmailRenderer
     periodStart,
     language,
   }: QuotaAlertEmailMessage): RenderedEmail {
+    const locale = language.toLowerCase().split('-', 1)[0] === 'fr' ? 'fr' : 'en';
     if (metric === 'api-calls' || metric === 'automation-runs') {
       return this.renderMonthlyQuotaAlert(
         metric,
@@ -424,22 +425,32 @@ export class HandlebarsEmailRenderer
         used,
         limit,
         periodStart,
-        language,
+        locale,
       );
     }
-    const format = new Intl.NumberFormat('fr-FR');
     const storage = metric === 'storage';
-    const title = storage ? 'Stockage presque plein' : 'Limite de sièges proche';
-    const subject = storage ? 'Le stockage' : 'Le nombre de sièges utilisés';
-    const unit = storage ? 'octets' : 'sièges';
+    const format = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en');
+    const percent = format.format(thresholdPercent);
+    const usage = `${format.format(used)} ${locale === 'fr' ? 'sur' : 'of'} ${format.format(limit)}`;
+    const wording =
+      locale === 'fr'
+        ? {
+            title: storage ? 'Stockage presque plein' : 'Limite de sièges proche',
+            preview: `${storage ? 'Le stockage' : 'Le nombre de sièges utilisés'} a atteint le seuil de ${percent} % pour votre organisation (${usage} ${storage ? 'octets' : 'sièges'}).`,
+            openLabel: 'Gérer les quotas',
+            preferencesLabel: 'Gérer mes notifications',
+          }
+        : {
+            title: storage ? 'Storage almost full' : 'Seat limit almost reached',
+            preview: `${storage ? 'Storage' : 'The number of seats in use'} has reached the ${percent}% threshold for your organization (${usage} ${storage ? 'bytes' : 'seats'}).`,
+            openLabel: 'Manage quotas',
+            preferencesLabel: 'Manage notifications',
+          };
     return this.render('activity-notice', {
-      title,
-      language: 'fr',
-      preview: `${subject} a atteint le seuil de ${format.format(thresholdPercent)} % pour votre organisation (${format.format(used)} sur ${format.format(limit)} ${unit}).`,
-      openLabel: 'Gérer les quotas',
+      ...wording,
+      language: locale,
       appUrl: `${this.webAppUrl}/org/quotas`,
       preferencesUrl: `${this.webAppUrl}/account/notifications`,
-      preferencesLabel: 'Gérer mes notifications',
     });
   }
 
@@ -494,9 +505,8 @@ export class HandlebarsEmailRenderer
     used: number,
     limit: number,
     periodStart: string | null,
-    language: string,
+    locale: 'en' | 'fr',
   ): RenderedEmail {
-    const locale = language.toLowerCase().split('-', 1)[0] === 'en' ? 'en' : 'fr';
     const number = new Intl.NumberFormat(locale);
     const start = periodStart === null ? null : new Date(periodStart);
     const period =
