@@ -1,0 +1,44 @@
+<mjml lang="fr">
+  <mj-head>
+    <mj-include path="../partials/head.mjml" />
+    <mj-preview
+      >Votre organisation reste active, avec ses données, et ses membres peuvent
+      l’ouvrir.</mj-preview
+    >
+  </mj-head>
+  <mj-body background-color="#f2f2f4" width="600px">
+    <mj-wrapper padding="32px 20px">
+      <mj-include path="../partials/header.mjml" />
+      <mj-section
+        background-color="#ffffff"
+        border="1px solid #e4e4e7"
+        border-radius="12px"
+        padding="32px"
+      >
+        <mj-column>
+          <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
+            Suppression annulée
+          </mj-text>
+          <mj-text padding="0 0 20px 0">
+            Vous avez annulé la suppression programmée de {{ organizationLabel }} : elle reste
+            active, avec ses données, et ses membres peuvent de nouveau l’ouvrir.
+          </mj-text>
+          <mj-text padding="0 0 20px 0">
+            Le lien d’invitation et un transfert de propriété en attente ont pris fin avec la
+            programmation : recréez-les si besoin. Les jetons d’API personnels créés avant
+            l’annulation ne fonctionnent plus.
+          </mj-text>
+          <mj-button
+            href="{{organizationsUrl}}"
+            align="left"
+            background-color="#7c3aed"
+            color="#ffffff"
+          >
+            Ouvrir mes organisations
+          </mj-button>
+        </mj-column>
+      </mj-section>
+      <mj-include path="../partials/owner-footer.fr.mjml" />
+    </mj-wrapper>
+  </mj-body>
+</mjml>

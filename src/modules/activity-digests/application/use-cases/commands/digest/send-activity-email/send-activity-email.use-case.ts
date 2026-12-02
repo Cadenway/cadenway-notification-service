@@ -1,6 +1,7 @@
 import type { ActivityEmailRecipient } from '../../../../models/digest/activity-email-recipient.model.js';
 import type { ActivityEmailSender } from '../../../../ports/outbound/email/digest/activity-email-sender.port.js';
 import type { ActivityRecipientReader } from '../../../../ports/outbound/identity/digest/activity-recipient-reader.port.js';
+import type { PendingOrganizations } from '../../../../ports/outbound/organization/lifecycle/pending-organizations.port.js';
 import type { ActivityDeliveryStore } from '../../../../ports/outbound/transactions/digest/activity-delivery-store.port.js';
 import type { ActivityDeliveryUnitOfWork } from '../../../../ports/outbound/transactions/digest/activity-delivery-unit-of-work.port.js';
 import type { SendActivityEmailInput } from './send-activity-email.input.js';
@@ -26,7 +27,10 @@ function sameRecipient(a: ActivityEmailRecipient, b: ActivityEmailRecipient): bo
   );
 }
 
-/** Sends a leased occurrence only while each included Task permit remains valid. */
+/**
+ * Sends a leased occurrence only while each included Task permit remains valid. An item of an
+ * organization whose deletion is pending is left out of the e-mail.
+ */
 export class SendActivityEmail {
   // #region Constructor
   /** Binds the current Identity reader, durable state and existing email capability. */
@@ -35,6 +39,7 @@ export class SendActivityEmail {
     private readonly work: ActivityDeliveryUnitOfWork,
     private readonly email: ActivityEmailSender,
     private readonly clock: () => number,
+    private readonly pending: PendingOrganizations,
   ) {}
   // #endregion
 
@@ -115,13 +120,19 @@ export class SendActivityEmail {
     }
 
     const decisions = await store.listDeliveryDecisions(userId, occurrenceId, generation);
+    const paused = new Set(
+      await this.pending.listPending([
+        ...new Set(decisions.map(({ organizationId }) => organizationId.toLowerCase())),
+      ]),
+    );
     const now = this.clock();
     let permitDeadline = Number.POSITIVE_INFINITY;
     let count = 0;
-    for (const { recipientId: owner, kind, outcome, validUntil } of decisions) {
+    for (const { organizationId, recipientId: owner, kind, outcome, validUntil } of decisions) {
       if (owner.toLowerCase() !== recipientId) {
         throw new Error('Activity decision does not match the requested account.');
       }
+      if (paused.has(organizationId.toLowerCase())) continue;
       if (!preferences.enabled[kind]) continue;
       if (outcome === 'denied' && validUntil !== null) continue;
       if (

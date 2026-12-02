@@ -36,6 +36,7 @@ function fixture() {
     insertCandidates: vi.fn<ActivityEmailStore['insertCandidates']>().mockResolvedValue(['ines']),
     enqueuePlan: vi.fn<ActivityEmailStore['enqueuePlan']>().mockResolvedValue(undefined),
     lockPreferences: vi.fn(),
+    listPendingCandidateOrganizations: vi.fn(),
     listPendingCandidateIds: vi.fn(),
     reserveIndividuals: vi.fn(),
     findDigestSlot: vi.fn(),

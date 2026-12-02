@@ -5,9 +5,13 @@ import {
 import { EventConsumers } from '@cadenway/nest-messaging';
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 import { AcceptActivityAuthorization } from '../../../../application/use-cases/commands/digest/accept-activity-authorization/accept-activity-authorization.use-case.js';
 
-/** Handles activity decisions on a durable independent of older Inbox consumers. */
+/**
+ * Handles activity decisions on a durable independent of older Inbox consumers. A decision of an
+ * organization deleted for good is dropped.
+ */
 @Injectable()
 export class ActivityAuthorizationHandler implements OnApplicationBootstrap {
   // #region Constructor
@@ -16,6 +20,7 @@ export class ActivityAuthorizationHandler implements OnApplicationBootstrap {
     private readonly consumers: EventConsumers,
     private readonly authorization: AcceptActivityAuthorization,
     private readonly enabled: boolean,
+    private readonly organizations: Pick<ReadOrganizationActivity, 'execute'>,
   ) {}
   // #endregion
 
@@ -31,6 +36,11 @@ export class ActivityAuthorizationHandler implements OnApplicationBootstrap {
       handle: async (decision, { signal }) => {
         signal.throwIfAborted();
         if (decision.actor.type !== 'system' || decision.actor.id !== 'task-service') return;
+        if (
+          (await this.organizations.execute({ organizationId: decision.organizationId })) ===
+          'deleted'
+        )
+          return;
         await this.authorization.execute({
           organizationId: decision.organizationId,
           attemptId: decision.authorizationRequestId,

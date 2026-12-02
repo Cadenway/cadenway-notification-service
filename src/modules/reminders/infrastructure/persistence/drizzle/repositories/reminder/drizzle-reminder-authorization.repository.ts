@@ -2,6 +2,7 @@ import type { TransactionScope } from '@cadenway/nest-common/database';
 import { and, eq, sql } from 'drizzle-orm';
 
 import type { ReminderAuthorizationAttempt } from '../../../../../application/models/reminder/reminder-authorization-attempt.model.js';
+import type { ReminderAuthorizationDeferral } from '../../../../../application/models/reminder/reminder-authorization-deferral.model.js';
 import type { ReminderAuthorizationRetry } from '../../../../../application/models/reminder/reminder-authorization-retry.model.js';
 import type { ReminderAuthorizationStore } from '../../../../../application/ports/outbound/transactions/reminder/reminder-authorization-store.port.js';
 import { Reminder } from '../../../../../domain/aggregates/reminder/reminder.aggregate.js';
@@ -13,6 +14,18 @@ import { DrizzleReminderRecords } from './drizzle-reminder-records.repository.js
 
 type RequestWriter = (attempt: ReminderAuthorizationAttempt) => Promise<void>;
 type DueWriter = (fact: ReminderDue) => Promise<void>;
+
+/** The deletion status of the transaction's organization and the postponement of a job. */
+interface ReminderOrganizationPause {
+  // #region Methods
+  /** Reads the status in the transaction. */
+  readStatus(scope: TransactionScope): Promise<'active' | 'pending' | 'deleted'>;
+
+  /** Enqueues the postponed job in the transaction. */
+  defer(scope: TransactionScope, deferral: ReminderAuthorizationDeferral): Promise<void>;
+  // #endregion
+}
+
 type AttemptRow = typeof reminderAuthorizationAttempts.$inferSelect;
 type ReminderRow = typeof reminders.$inferSelect;
 
@@ -48,10 +61,22 @@ export class DrizzleReminderAuthorization implements ReminderAuthorizationStore 
     private readonly writeRequest: RequestWriter,
     private readonly writeDue: DueWriter,
     private readonly enqueueRetry: (retry: ReminderAuthorizationRetry) => Promise<void>,
+    private readonly pause: ReminderOrganizationPause,
   ) {}
   // #endregion
 
   // #region Methods
+  /** Reads the deletion status of the tenant first in its transaction. */
+  public readOrganizationStatus(): Promise<'active' | 'pending' | 'deleted'> {
+    return this.pause.readStatus(this.scope);
+  }
+
+  /** Enqueues the postponed job of the tenant. */
+  public deferWhilePending(deferral: ReminderAuthorizationDeferral): Promise<void> {
+    this.requireTenant(deferral.organizationId);
+    return this.pause.defer(this.scope, deferral);
+  }
+
   /** Allocates a PostgreSQL UUID only when the locked reminder needs a new attempt. */
   public allocateAttemptId(): Promise<string> {
     return new DrizzleReminderRecords(this.scope, this.tenant).newId();

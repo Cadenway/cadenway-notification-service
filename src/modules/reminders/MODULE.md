@@ -7,9 +7,13 @@ task identity and its access rules.
 
 ## Public entry points
 
-| Entry point | Consumers |
-| ----------- | --------- |
-| None        | None      |
+| Entry point                                        | Consumers             |
+| -------------------------------------------------- | --------------------- |
+| `reminders.module`                                 | organization-deletion |
+| `public/erasure/erase-reminders-organization-data` | organization-deletion |
+
+`RemindersModule` exports `EraseRemindersOrganizationData`, which deletes one batch of the
+reminders, generations and authorization attempts of an organization deleted for good.
 
 ## Owned tables
 
@@ -48,6 +52,10 @@ transactional outbox and carry no reminder note or task display data.
 `notification-service__reminder-task-delivery-authorized`. A pg-boss job reloads the reminder
 and its schedule revision at the scheduled instant and on bounded authorization retries.
 
+Once `organization.deleted.v1` of an organization is applied (organization lifecycle), every later
+fact of it is dropped before any write: the handler reads the status first in its tenant
+transaction, under the lock that orders it with the tombstone.
+
 ## Invariants
 
 - Each organization, user and task has at most one pending reminder. Completion frees that slot.
@@ -58,6 +66,12 @@ and its schedule revision at the scheduled instant and on bounded authorization 
 - Missing, completed, superseded or already-fired schedules produce no additional due fact. Read
   and delivery require current access to the task. Omit inaccessible tasks from lists and counts,
   conceal them on individual routes, and defer delivery while access cannot be verified.
+
+- While the deletion of the organization is pending, a due reminder does not ask Task: its job is
+  enqueued again 15 minutes later with the same schedule, retry count and previous attempt, and a
+  Task decision that arrives meanwhile is ignored, so the reminder fires within 15 minutes of a
+  cancellation. Once the organization is deleted, the job and the decision are dropped and the
+  erasure deletes the reminders.
 
 ## Transactions
 

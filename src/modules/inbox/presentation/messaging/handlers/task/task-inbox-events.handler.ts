@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { AcceptInboxDeliveryAuthorization } from '../../../../application/use-cases/commands/inbox/accept-inbox-delivery-authorization/accept-inbox-delivery-authorization.use-case.js';
 import type { StageInboxDeliveriesInput } from '../../../../application/use-cases/commands/inbox/stage-inbox-deliveries/stage-inbox-deliveries.input.js';
 import { StageTaskNotificationFact } from '../../../../application/use-cases/commands/inbox/stage-task-notification-fact/stage-task-notification-fact.use-case.js';
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 
 const AUTHORIZATION_WINDOW_MS = 30_000;
 const userIdSchema = z.uuid();
@@ -35,7 +36,10 @@ type TaskFact = Pick<
 type Audiences = StageInboxDeliveriesInput['audiences'];
 type Details = Pick<StageInboxDeliveriesInput['source'], 'commentId' | 'status'>;
 
-/** Maps a Task fact's declared audience to redacted inbox authorization candidates. */
+/**
+ * Maps a Task fact's declared audience to redacted inbox authorization candidates. Every fact of
+ * an organization deleted for good is dropped, so a late delivery cannot recreate erased rows.
+ */
 @Injectable()
 export class TaskInboxEventsHandler implements OnApplicationBootstrap {
   // #region Constructor
@@ -44,6 +48,7 @@ export class TaskInboxEventsHandler implements OnApplicationBootstrap {
     private readonly consumers: EventConsumers,
     private readonly stageDeliveries: StageTaskNotificationFact,
     private readonly acceptAuthorization: AcceptInboxDeliveryAuthorization,
+    private readonly organizations: ReadOrganizationActivity,
   ) {}
   // #endregion
 
@@ -124,6 +129,11 @@ export class TaskInboxEventsHandler implements OnApplicationBootstrap {
       deliverPolicy,
       handle: async (payload, { signal }) => {
         signal.throwIfAborted();
+        if (
+          (await this.organizations.execute({ organizationId: payload.organizationId })) ===
+          'deleted'
+        )
+          return;
         await execute(payload);
         signal.throwIfAborted();
       },

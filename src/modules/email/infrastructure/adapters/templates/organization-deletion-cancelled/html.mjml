@@ -1,0 +1,43 @@
+<mjml lang="en">
+  <mj-head>
+    <mj-include path="../partials/head.mjml" />
+    <mj-preview
+      >Your organization stays active, with its data, and its members can open it again.</mj-preview
+    >
+  </mj-head>
+  <mj-body background-color="#f2f2f4" width="600px">
+    <mj-wrapper padding="32px 20px">
+      <mj-include path="../partials/header.mjml" />
+      <mj-section
+        background-color="#ffffff"
+        border="1px solid #e4e4e7"
+        border-radius="12px"
+        padding="32px"
+      >
+        <mj-column>
+          <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
+            Deletion cancelled
+          </mj-text>
+          <mj-text padding="0 0 20px 0">
+            You cancelled the scheduled deletion of {{ organizationLabel }}: it stays active, with
+            its data, and its members can open it again.
+          </mj-text>
+          <mj-text padding="0 0 20px 0">
+            The invitation link and a pending transfer of ownership ended with the scheduling:
+            create them again if needed. Personal API tokens created before the cancellation no
+            longer work.
+          </mj-text>
+          <mj-button
+            href="{{organizationsUrl}}"
+            align="left"
+            background-color="#7c3aed"
+            color="#ffffff"
+          >
+            Open my organizations
+          </mj-button>
+        </mj-column>
+      </mj-section>
+      <mj-include path="../partials/owner-footer.mjml" />
+    </mj-wrapper>
+  </mj-body>
+</mjml>

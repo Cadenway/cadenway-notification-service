@@ -6,7 +6,19 @@ import type { RequestReminderAuthorizationOutput } from './request-reminder-auth
 const MAX_RETRIES = 10;
 const MAX_ATTEMPT_DURATION_MS = 30_000;
 
-/** Stages one authorization attempt beside its transactional outbox request. */
+/**
+ * How long a due reminder of an organization whose deletion is pending waits before it checks
+ * again: it fires at most this long after the owner cancels the deletion
+ * (`asyncapi/organization-service.yaml`, notification-service stops the reminders at the
+ * scheduling and starts them again at a cancellation).
+ */
+const PENDING_DELETION_RECHECK_MS = 15 * 60_000;
+
+/**
+ * Stages one authorization attempt beside its transactional outbox request. A reminder of an
+ * organization deleted for good is dropped; a due reminder of an organization whose deletion is
+ * pending is postponed, the same job later, without asking Task.
+ */
 export class RequestReminderAuthorization {
   // #region Constructor
   /** Binds the transactional persistence port. */
@@ -35,6 +47,8 @@ export class RequestReminderAuthorization {
       throw new RangeError('Invalid reminder authorization attempt.');
     }
     return this.work.run(input.organizationId, async (store) => {
+      const organizationStatus = await store.readOrganizationStatus();
+      if (organizationStatus === 'deleted') return false;
       const reminder = await store.lockReminder(
         input.organizationId,
         input.userId,
@@ -51,6 +65,18 @@ export class RequestReminderAuthorization {
       const now = this.now();
       if (!Number.isSafeInteger(now)) throw new RangeError('Invalid reminder authorization clock.');
       if (reminder.fireIfDue(input.scheduleVersion, now).fact === null) return false;
+      if (organizationStatus === 'pending') {
+        await store.deferWhilePending({
+          organizationId: input.organizationId,
+          userId: input.userId,
+          reminderId: input.reminderId,
+          scheduleVersion: input.scheduleVersion,
+          retryCount: input.retryCount,
+          previousAttemptId: input.previousAttemptId,
+          runAt: now + PENDING_DELETION_RECHECK_MS,
+        });
+        return false;
+      }
       const state = reminder.snapshot;
       if (current?.status === 'denied' && current.scheduleVersion === state.scheduleVersion)
         return false;

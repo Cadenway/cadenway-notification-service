@@ -10,7 +10,13 @@ requester.
 
 ## Public entry points
 
-None.
+| Entry point                                             | Consumers             |
+| ------------------------------------------------------- | --------------------- |
+| `sales-requests.module`                                 | organization-deletion |
+| `public/erasure/erase-sales-requests-organization-data` | organization-deletion |
+
+`SalesRequestsModule` exports `EraseSalesRequestsOrganizationData`, which deletes one batch of the
+sales request e-mails of an organization deleted for good.
 
 ## Owned tables
 
@@ -50,6 +56,10 @@ The consumer and the send worker start only when `SALES_CONTACT_EMAIL` is set. U
 consumer is created and nothing is recorded; a consumer created earlier keeps its position, and
 the broker drops what it holds after the hour of the stream. cadenway-ops grants the consumer by
 its exact name before the address is set (the four subjects of `compose.dev.yaml`).
+
+Once `organization.deleted.v1` of an organization is applied (organization lifecycle), every later
+fact of it is dropped before any write: the handler reads the status first in its tenant
+transaction, under the lock that orders it with the tombstone.
 
 ## Invariants
 

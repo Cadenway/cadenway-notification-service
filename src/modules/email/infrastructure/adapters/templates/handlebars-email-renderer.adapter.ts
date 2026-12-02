@@ -11,11 +11,18 @@ import type { QuotaAlertEmailMessage } from '../../../application/models/quota-a
 import type { QuotaAlertRenderer } from '../../../application/ports/outbound/templates/quota-alert/quota-alert-renderer.port.js';
 import type { SalesRequestEmailMessage } from '../../../application/models/sales-request/sales-request-email-message.model.js';
 import type { SalesRequestRenderer } from '../../../application/ports/outbound/templates/sales-request/sales-request-renderer.port.js';
+import type { OrganizationDeletionEmailMessage } from '../../../application/models/organization-deletion/organization-deletion-email-message.model.js';
+import type { OrganizationDeletionRenderer } from '../../../application/ports/outbound/templates/organization-deletion/organization-deletion-renderer.port.js';
 import type { CodeEmailTemplate } from '../../../domain/value-objects/code-email/code-email-template.value-object.js';
 import type { SecurityEmailTemplate } from '../../../domain/value-objects/security-email/security-email-template.value-object.js';
 import { emailLocaleOf, type EmailLocale } from './email-locale.js';
 import { invitationEmailContext } from './invitation-email-wording.js';
-import { securityEmailContext } from './security-email-wording.js';
+import {
+  dayLabel,
+  dayMonthLabel,
+  delayLabel,
+  securityEmailContext,
+} from './security-email-wording.js';
 
 /**
  * Type CompiledTemplate
@@ -112,9 +119,14 @@ interface CompiledEmail {
  * `subject.hbs`) and its French translation (`html.fr.mjml`, `text.fr.hbs`, `subject.fr.hbs`),
  * compiled as `<name>` and `<name>.fr`.
  *
- * @type {CodeEmailTemplate | 'invitation' | SecurityEmailTemplate}
+ * @type {CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | OrganizationDeletionTemplate}
  */
-type TranslatedTemplate = CodeEmailTemplate | 'invitation' | SecurityEmailTemplate;
+type TranslatedTemplate =
+  CodeEmailTemplate | 'invitation' | SecurityEmailTemplate | OrganizationDeletionTemplate;
+
+/** The e-mails of the deletion of an organization to its owner, one per step. */
+type OrganizationDeletionTemplate =
+  'organization-deletion-scheduled' | 'organization-deletion-cancelled' | 'organization-deleted';
 
 /**
  * Type TemplateName
@@ -157,6 +169,9 @@ const TRANSLATED_TEMPLATES: readonly TranslatedTemplate[] = [
   'backup-codes-regenerated',
   'security-key-added',
   'security-key-removed',
+  'organization-deletion-scheduled',
+  'organization-deletion-cancelled',
+  'organization-deleted',
 ];
 
 /**
@@ -267,7 +282,8 @@ export class HandlebarsEmailRenderer
     SecurityEmailRenderer,
     ActivityNoticeRenderer,
     QuotaAlertRenderer,
-    SalesRequestRenderer
+    SalesRequestRenderer,
+    OrganizationDeletionRenderer
 {
   // #region Properties
   /**
@@ -533,6 +549,61 @@ export class HandlebarsEmailRenderer
           ? 'The request carries no address to answer.'
           : `Reply to this e-mail to answer ${message.replyTo}.`,
     });
+  }
+
+  /**
+   * Method renderOrganizationDeletion
+   *
+   * @description
+   * Renders an e-mail of the deletion of an organization to its owner, new copy in the style of
+   * "Suppression du compte" of the Emails artboard, in English or, for a French account, in French:
+   * the scheduling with the day of the deletion in the owner's time zone, the delay and the
+   * "Cancel deletion" button to the organization picker (`/organizations`); the cancellation,
+   * which names the organization when its scheduling was seen; the final deletion. The name is
+   * escaped in the HTML part.
+   *
+   * @param {OrganizationDeletionEmailMessage} message - What the e-mail says.
+   * @returns {RenderedEmail} The subject and the two parts.
+   * @throws {Error} When the template is not loaded or a value is missing.
+   */
+  public renderOrganizationDeletion(message: OrganizationDeletionEmailMessage): RenderedEmail {
+    const locale: EmailLocale = emailLocaleOf(message.language);
+    const organizationsUrl = `${this.webAppUrl}/organizations`;
+    switch (message.kind) {
+      case 'scheduled': {
+        const deleteDayMonth = dayMonthLabel(message.deleteAt, message.timeZone, locale);
+        return this.renderTranslated('organization-deletion-scheduled', locale, {
+          organizationName: message.organizationName,
+          deleteDate: dayLabel(message.deleteAt, message.timeZone, locale),
+          deleteDayMonth,
+          deleteDayMonthUpper: deleteDayMonth.toLocaleUpperCase(
+            locale === 'fr' ? 'fr-FR' : 'en-US',
+          ),
+          delayLabel: delayLabel(message.scheduledAt, message.deleteAt, locale),
+          cancelUrl: organizationsUrl,
+        });
+      }
+      case 'cancelled': {
+        const name = message.organizationName;
+        const organizationLabel =
+          locale === 'fr'
+            ? name === null
+              ? 'votre organisation'
+              : `l’organisation « ${name} »`
+            : name === null
+              ? 'your organization'
+              : `the organization “${name}”`;
+        return this.renderTranslated('organization-deletion-cancelled', locale, {
+          organizationLabel,
+          organizationsUrl,
+        });
+      }
+      case 'deleted':
+        return this.renderTranslated('organization-deleted', locale, {
+          organizationName: message.organizationName,
+          organizationsUrl,
+        });
+    }
   }
 
   /**

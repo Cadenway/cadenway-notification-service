@@ -11,6 +11,8 @@ import {
   SEND_SALES_REQUEST_EMAIL_QUEUE,
 } from '../../../../../../config/job-queues.js';
 import { SendSalesRequestEmail } from '../../../../../email/public/sales-request/send-sales-request-email.js';
+import { ReadOrganizationStatus } from '../../../../../organization-lifecycle/public/deletion/read-organization-status.js';
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 import { DeliverSalesRequest } from '../../../../application/use-cases/commands/sales/deliver-sales-request/deliver-sales-request.use-case.js';
 import { RecordSalesRequest } from '../../../../application/use-cases/commands/sales/record-sales-request/record-sales-request.use-case.js';
 import { DrizzleSalesRequestDeliveryRepository } from '../../../../infrastructure/persistence/drizzle/repositories/sales/drizzle-sales-request-delivery.repository.js';
@@ -29,13 +31,21 @@ const SALES_REQUEST_RUNTIME: unique symbol = Symbol('SALES_REQUEST_RUNTIME');
  */
 export const salesRequestRuntimeProvider: FactoryProvider<OnApplicationBootstrap | null> = {
   provide: SALES_REQUEST_RUNTIME,
-  inject: [CONFIG, TenantTransactionRunner, JobsService, EventConsumers, SendSalesRequestEmail],
+  inject: [
+    CONFIG,
+    TenantTransactionRunner,
+    JobsService,
+    EventConsumers,
+    SendSalesRequestEmail,
+    ReadOrganizationStatus,
+  ],
   useFactory: (
     config: AppConfig,
     tenant: TenantTransactionRunner,
     jobs: JobsService,
     consumers: EventConsumers,
     email: SendSalesRequestEmail,
+    status: ReadOrganizationStatus,
   ): OnApplicationBootstrap | null => {
     const salesAddress = config.SALES_CONTACT_EMAIL;
     if (salesAddress === undefined) return null;
@@ -84,6 +94,9 @@ export const salesRequestRuntimeProvider: FactoryProvider<OnApplicationBootstrap
     const handler = new SalesRequestSubmittedHandler(
       consumers,
       new RecordSalesRequest(new TenantSalesRequestUnitOfWork(tenant, enqueue)),
+      new ReadOrganizationActivity({
+        read: (organizationId) => status.execute({ organizationId }),
+      }),
     );
 
     return {

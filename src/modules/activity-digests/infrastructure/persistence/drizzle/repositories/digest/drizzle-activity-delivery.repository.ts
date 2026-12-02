@@ -268,6 +268,7 @@ export class DrizzleActivityDelivery implements ActivityDeliveryStore {
     const recipientId = this.scope.requireAccount(userId);
     const rows = await this.scope.transaction.db
       .select({
+        organizationId: candidates.organizationId,
         recipientId: candidates.recipientId,
         kind: candidates.kind,
         outcome: attempts.outcome,

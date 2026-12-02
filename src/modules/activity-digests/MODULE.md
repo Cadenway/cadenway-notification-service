@@ -8,7 +8,14 @@ profiles, Task owns current access to its resources, and Email owns rendering an
 
 ## Public entry points
 
-None.
+| Entry point                                               | Consumers             |
+| --------------------------------------------------------- | --------------------- |
+| `activity-digests.module`                                 | organization-deletion |
+| `public/erasure/erase-activity-digests-organization-data` | organization-deletion |
+
+`ActivityDigestsModule` exports `EraseActivityDigestsOrganizationData`, which deletes one batch of
+the candidates and authorization attempts of an organization deleted for good; the account-owned
+occurrences stay and find no candidate of it.
 
 ## Owned tables
 
@@ -34,6 +41,10 @@ also emit with separate correlations. Task owns the decision.
 - `task.notification-delivery-authorized.v1` is consumed on the dedicated
   `activity-task-delivery-authorized` durable and accepts only a Task system decision for a
   current activity correlation. Inbox keeps its own decision durable.
+
+Once `organization.deleted.v1` of an organization is applied (organization lifecycle), every later
+fact of it is dropped before any write: the handler reads the status first in its tenant
+transaction, under the lock that orders it with the tombstone.
 
 ## Invariants
 
@@ -63,6 +74,12 @@ also emit with separate correlations. Task owns the decision.
   home and the account's notification settings. The current contract has no one-click opt-out.
 - Bound scans with ordered cursor pagination and a page limit. Bound retries and surface
   exhausted jobs through the shared job failure handling.
+
+- While the deletion of an organization is pending, planning leaves its candidates unassigned and
+  plans the account again at the next quarter hour, and delivery leaves out the items of it that
+  were assigned before the scheduling (they are settled with the occurrence). After a
+  cancellation, the next planning pass picks the candidates up; after the final deletion, the
+  erasure deletes them.
 
 ## Transactions
 

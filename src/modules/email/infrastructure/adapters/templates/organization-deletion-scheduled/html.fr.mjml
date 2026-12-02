@@ -1,0 +1,61 @@
+<mjml lang="fr">
+  <mj-head>
+    <mj-include path="../partials/head.mjml" />
+    <mj-preview
+      >Votre organisation sera supprimée le {{ deleteDate }}. Vous pouvez encore
+      annuler.</mj-preview
+    >
+  </mj-head>
+  <mj-body background-color="#f2f2f4" width="600px">
+    <mj-wrapper padding="32px 20px">
+      <mj-include path="../partials/header.mjml" />
+      <mj-section
+        background-color="#ffffff"
+        border="1px solid #e4e4e7"
+        border-radius="12px"
+        padding="32px"
+      >
+        <mj-column>
+          <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
+            Suppression programmée le {{ deleteDayMonth }}
+          </mj-text>
+          <mj-text padding="0 0 20px 0">
+            Comme demandé, l’organisation <strong>{{ organizationName }}</strong> et ses données
+            seront supprimées définitivement dans <strong>{{ delayLabel }}</strong
+            >. Jusque-là, personne ne peut l’ouvrir, et vous pouvez annuler la suppression depuis
+            vos organisations.
+          </mj-text>
+          <mj-table
+            border="1px solid #e4e4e7"
+            cellpadding="0"
+            cellspacing="0"
+            font-size="14px"
+            line-height="20px"
+            padding="0 0 20px 0"
+          >
+            <tr style="border-bottom: 1px solid #e4e4e7">
+              <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
+                Supprimé
+              </td>
+              <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
+                Espaces, listes, tâches, documents, fichiers, membres et invitations
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
+                Conservé
+              </td>
+              <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
+                Factures, conservées par notre prestataire de paiement
+              </td>
+            </tr>
+          </mj-table>
+          <mj-button href="{{cancelUrl}}" align="left" background-color="#7c3aed" color="#ffffff">
+            Annuler la suppression
+          </mj-button>
+        </mj-column>
+      </mj-section>
+      <mj-include path="../partials/owner-footer.fr.mjml" />
+    </mj-wrapper>
+  </mj-body>
+</mjml>

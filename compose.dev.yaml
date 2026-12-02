@@ -331,6 +331,21 @@ configs:
                   "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__notify-quota-threshold-v2",
                   "$$JS.ACK.EVENTS.notification-service__notify-quota-threshold-v2.>",
 
+                  "$$JS.API.CONSUMER.CREATE.EVENTS.notification-service__apply-organization-deleted.evt.organization.deleted.v1",
+                  "$$JS.API.CONSUMER.INFO.EVENTS.notification-service__apply-organization-deleted",
+                  "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__apply-organization-deleted",
+                  "$$JS.ACK.EVENTS.notification-service__apply-organization-deleted.>",
+
+                  "$$JS.API.CONSUMER.CREATE.EVENTS.notification-service__apply-organization-deletion-scheduled.evt.organization.deletion-scheduled.v1",
+                  "$$JS.API.CONSUMER.INFO.EVENTS.notification-service__apply-organization-deletion-scheduled",
+                  "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__apply-organization-deletion-scheduled",
+                  "$$JS.ACK.EVENTS.notification-service__apply-organization-deletion-scheduled.>",
+
+                  "$$JS.API.CONSUMER.CREATE.EVENTS.notification-service__apply-organization-deletion-cancelled.evt.organization.deletion-cancelled.v1",
+                  "$$JS.API.CONSUMER.INFO.EVENTS.notification-service__apply-organization-deletion-cancelled",
+                  "$$JS.API.CONSUMER.MSG.NEXT.EVENTS.notification-service__apply-organization-deletion-cancelled",
+                  "$$JS.ACK.EVENTS.notification-service__apply-organization-deletion-cancelled.>",
+
                   "$$JS.API.CONSUMER.CREATE.EVENTS_RESTRICTED.notification-service__request-code-email.restricted.one-time-code.issued.v1",
                   "$$JS.API.CONSUMER.INFO.EVENTS_RESTRICTED.notification-service__request-code-email",
                   "$$JS.API.CONSUMER.MSG.NEXT.EVENTS_RESTRICTED.notification-service__request-code-email",

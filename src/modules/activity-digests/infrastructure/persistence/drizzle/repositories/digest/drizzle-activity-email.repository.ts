@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm';
 
 import type { ActivityEmailAssignment } from '../../../../../application/models/digest/activity-email-assignment.model.js';
 import type { ActivityEmailCandidate } from '../../../../../application/models/digest/activity-email-candidate.model.js';
@@ -17,6 +17,9 @@ import type {
 
 const insertBatchSize = 250;
 const digestBatchNumber = 1;
+
+/** Most organizations of one account's pending candidates read at once. */
+const maxPendingOrganizations = 1_000;
 
 /** Caps account work and tenant fan-out for a single occurrence. */
 export const maxActivityDigestBatchSize: number = activityEmailPageSize;
@@ -80,12 +83,30 @@ export class DrizzleActivityEmail implements ActivityEmailStore {
     return this.bindings.readPreferences(this.scope.transaction, this.scope.requireAccount(userId));
   }
 
+  /** Reads the distinct organizations of the account's unassigned candidates. */
+  public async listPendingCandidateOrganizations(userId: string): Promise<readonly string[]> {
+    const recipientId = this.scope.requireAccount(userId);
+    const rows = await this.scope.transaction.db
+      .selectDistinct({ organizationId: candidates.organizationId })
+      .from(candidates)
+      .where(
+        and(
+          eq(candidates.recipientId, recipientId),
+          isNull(candidates.occurrenceId),
+          isNull(candidates.settledAt),
+        ),
+      )
+      .limit(maxPendingOrganizations);
+    return rows.map(({ organizationId }) => organizationId.toLowerCase());
+  }
+
   /** Reads a bounded ordered page of unassigned candidates matching the supplied predicates. */
   public async listPendingCandidateIds(
     userId: string,
     kinds: readonly ActivityEmailCandidate['kind'][],
     createdByMs: number | null,
     limit: number,
+    excludedOrganizationIds: readonly string[],
   ): Promise<readonly string[]> {
     const recipientId = this.scope.requireAccount(userId);
     validateActivityDigestBatchSize(limit);
@@ -100,6 +121,9 @@ export class DrizzleActivityEmail implements ActivityEmailStore {
           isNull(candidates.settledAt),
           inArray(candidates.kind, kinds),
           createdByMs === null ? undefined : lte(candidates.createdAt, new Date(createdByMs)),
+          excludedOrganizationIds.length === 0
+            ? undefined
+            : notInArray(candidates.organizationId, [...excludedOrganizationIds]),
         ),
       )
       .orderBy(asc(candidates.createdAt), asc(candidates.id))

@@ -7,12 +7,15 @@ remain with the owning services.
 
 ## Public entry points
 
-| Entry point                          | Consumers    |
-| ------------------------------------ | ------------ |
-| `inbox.module`                       | quota-alerts |
-| `public/inbox/record-billing-notice` | quota-alerts |
+| Entry point                                    | Consumers                           |
+| ---------------------------------------------- | ----------------------------------- |
+| `inbox.module`                                 | organization-deletion, quota-alerts |
+| `public/inbox/record-billing-notice`           | quota-alerts                        |
+| `public/erasure/erase-inbox-organization-data` | organization-deletion               |
 
-`InboxModule` exports `RecordBillingNotice` for a currently authorized quota alert recipient.
+`InboxModule` exports `RecordBillingNotice` for a currently authorized quota alert recipient, and
+`EraseInboxOrganizationData`, which deletes one batch of the notifications, generations and
+delivery authorization attempts of an organization deleted for good.
 
 ## Owned tables
 
@@ -69,6 +72,10 @@ The source transaction also enqueues the redacted audience for a dedicated Activ
 worker, independently of the user's in-app preference. Inbox acknowledgement never waits on
 email candidate staging. The Activity module owns its retries, decision durable and email
 eligibility.
+
+Once `organization.deleted.v1` of an organization is applied (organization lifecycle), every later
+fact of it is dropped before any write: the handler reads the status first in its tenant
+transaction, under the lock that orders it with the tombstone.
 
 ## Invariants
 

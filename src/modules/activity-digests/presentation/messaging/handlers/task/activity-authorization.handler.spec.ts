@@ -68,6 +68,7 @@ function harness(enabled = true) {
     { subscribe } as unknown as EventConsumers,
     authorization,
     enabled,
+    { execute: () => Promise.resolve('active') },
   );
   const context: EventContext = {
     deliveryCount: 1,

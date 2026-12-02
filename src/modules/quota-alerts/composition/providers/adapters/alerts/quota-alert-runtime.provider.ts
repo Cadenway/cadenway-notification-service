@@ -10,6 +10,8 @@ import { createNotificationRecipientReader } from '../../../../../../infrastruct
 import { SendQuotaAlertEmail } from '../../../../../email/public/quota-alert/send-quota-alert-email.js';
 import { RecordBillingNotice } from '../../../../../inbox/public/inbox/record-billing-notice.js';
 import { ReadActivityPreferences } from '../../../../../notification-preferences/public/preferences/read-activity-preferences.js';
+import { ReadOrganizationStatus } from '../../../../../organization-lifecycle/public/deletion/read-organization-status.js';
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 import { isMonthlyQuotaAlertMetric } from '../../../../application/models/alerts/quota-alert-metric.model.js';
 import { PlanQuotaAlertPage } from '../../../../application/use-cases/commands/alerts/plan-quota-alert-page/plan-quota-alert-page.use-case.js';
 import { RequestQuotaAlert } from '../../../../application/use-cases/commands/alerts/request-quota-alert/request-quota-alert.use-case.js';
@@ -39,6 +41,7 @@ export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap |
     ReadActivityPreferences,
     SendQuotaAlertEmail,
     RecordBillingNotice,
+    ReadOrganizationStatus,
   ],
   useFactory: async (
     config: AppConfig,
@@ -48,6 +51,7 @@ export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap |
     preferences: ReadActivityPreferences<TransactionScope>,
     email: SendQuotaAlertEmail,
     inbox: RecordBillingNotice,
+    status: ReadOrganizationStatus,
   ): Promise<OnApplicationBootstrap | null> => {
     const {
       ORGANIZATION_SERVICE_URL: organizationUrl,
@@ -116,12 +120,15 @@ export const quotaAlertRuntimeProvider: FactoryProvider<OnApplicationBootstrap |
         ),
       ),
     );
+    const organizations = new ReadOrganizationActivity({
+      read: (organizationId) => status.execute({ organizationId }),
+    });
     const runtimes: readonly OnApplicationBootstrap[] = [
       stock.worker,
       monthly.worker,
-      new QuotaThresholdReachedHandler(consumers, request),
+      new QuotaThresholdReachedHandler(consumers, request, organizations),
       ...(config.QUOTA_ALERTS_V2_ENABLED
-        ? [new QuotaThresholdReachedV2Handler(consumers, request)]
+        ? [new QuotaThresholdReachedV2Handler(consumers, request, organizations)]
         : []),
     ];
     return {

@@ -30,10 +30,13 @@ const recipient = {
   version: 3,
 };
 
-function fixture() {
+function fixture(pendingOrganizations: readonly string[] = []) {
   const store = {
     lockIntakePreferences: vi.fn(),
     insertCandidates: vi.fn(),
+    listPendingCandidateOrganizations: vi
+      .fn<ActivityEmailStore['listPendingCandidateOrganizations']>()
+      .mockResolvedValue(['atelier-nord', 'studio-pivot']),
     lockPreferences: vi.fn<ActivityEmailStore['lockPreferences']>().mockResolvedValue(preferences),
     listPendingCandidateIds: vi
       .fn<ActivityEmailStore['listPendingCandidateIds']>()
@@ -57,10 +60,38 @@ function fixture() {
   const recipients = {
     findCurrent: vi.fn<ActivityRecipientReader['findCurrent']>().mockResolvedValue(recipient),
   };
-  return { store, openAccount, recipients, planner: new PlanActivityEmail(recipients, work) };
+  const pending = {
+    listPending: vi
+      .fn<(organizationIds: readonly string[]) => Promise<readonly string[]>>()
+      .mockResolvedValue(pendingOrganizations),
+  };
+  return {
+    store,
+    openAccount,
+    recipients,
+    pending,
+    planner: new PlanActivityEmail(recipients, work, pending, () => fridayAtNine),
+  };
 }
 
 describe('PlanActivityEmail', () => {
+  it('leaves out the candidates of an organization whose deletion is pending and plans again later', async () => {
+    const { planner, store, pending } = fixture(['studio-pivot']);
+
+    await planner.execute({ userId: 'ines', notBeforeMs: fridayAtNine });
+
+    expect(pending.listPending).toHaveBeenCalledExactlyOnceWith(['atelier-nord', 'studio-pivot']);
+    expect(store.listPendingCandidateIds).toHaveBeenCalledExactlyOnceWith(
+      'ines',
+      ['assignment', 'mention', 'access'],
+      fridayAtNine,
+      100,
+      ['studio-pivot'],
+    );
+    const recheck = Math.ceil((fridayAtNine + 900_000) / 900_000) * 900_000;
+    expect(store.enqueuePlan).toHaveBeenCalledWith('ines', recheck, recheck);
+  });
+
   it('plans in the account time zone and atomically enqueues the new reservation', async () => {
     const { planner, store } = fixture();
 
@@ -70,6 +101,7 @@ describe('PlanActivityEmail', () => {
       ['assignment', 'mention', 'access'],
       fridayAtNine,
       100,
+      [],
     );
     expect(store.reserveDigest).toHaveBeenCalledExactlyOnceWith(
       'ines',

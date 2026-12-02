@@ -29,13 +29,14 @@ const preferences: ActivityEmailPreferences = {
 };
 
 const permit: ActivityDeliveryDecision = {
+  organizationId: 'atelier-nord',
   recipientId: 'ines',
   kind: 'mention',
   outcome: 'permitted',
   validUntil: 200,
 };
 
-function fixture(clock: () => number = () => 100) {
+function fixture(clock: () => number = () => 100, pendingOrganizations: readonly string[] = []) {
   const store = {
     lockAttempt: vi.fn<ActivityDeliveryStore['lockAttempt']>(),
     finishAttempt: vi.fn<ActivityDeliveryStore['finishAttempt']>(),
@@ -75,7 +76,9 @@ function fixture(clock: () => number = () => 100) {
   };
   const email = { send: vi.fn().mockResolvedValue(undefined) };
   return {
-    useCase: new SendActivityEmail(recipients, work, email, clock),
+    useCase: new SendActivityEmail(recipients, work, email, clock, {
+      listPending: () => Promise.resolve(pendingOrganizations),
+    }),
     store,
     recipients,
     email,
@@ -129,6 +132,16 @@ describe('SendActivityEmail', () => {
       expect(store.release).toHaveBeenCalledExactlyOnceWith('ines', 'occurrence', 1, 'lease');
     },
   );
+
+  it('leaves out the items of an organization whose deletion is pending', async () => {
+    const { useCase, store, email } = fixture(() => 100, ['studio-pivot']);
+    store.listDeliveryDecisions.mockResolvedValue([
+      permit,
+      { ...permit, organizationId: 'studio-pivot' },
+    ]);
+    expect(await useCase.execute(input)).toBe('sent');
+    expect(email.send).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }));
+  });
 
   it('finishes an empty digest when every authorized decision denies access', async () => {
     const { useCase, store, email } = fixture();

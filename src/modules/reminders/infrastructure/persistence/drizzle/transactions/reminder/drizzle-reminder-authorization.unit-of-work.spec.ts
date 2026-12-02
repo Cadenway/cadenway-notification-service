@@ -12,7 +12,10 @@ describe('DrizzleReminderAuthorizationUnitOfWork', () => {
     const request = vi.fn();
     const due = vi.fn();
     const retry = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-    const work = new DrizzleReminderAuthorizationUnitOfWork(runner, request, due, retry);
+    const work = new DrizzleReminderAuthorizationUnitOfWork(runner, request, due, retry, {
+      readStatus: vi.fn(),
+      defer: vi.fn(),
+    });
     const next = {
       organizationId: scope.organizationId ?? '',
       userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -37,7 +40,10 @@ describe('DrizzleReminderAuthorizationUnitOfWork', () => {
       run: async (work: (transaction: TransactionScope) => Promise<unknown>) => work(scope),
     } as TenantTransactionRunner;
     const callback = vi.fn();
-    const work = new DrizzleReminderAuthorizationUnitOfWork(runner, vi.fn(), vi.fn(), vi.fn());
+    const work = new DrizzleReminderAuthorizationUnitOfWork(runner, vi.fn(), vi.fn(), vi.fn(), {
+      readStatus: vi.fn(),
+      defer: vi.fn(),
+    });
 
     await expect(work.run('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', callback)).rejects.toThrow(
       'tenant scope mismatch',

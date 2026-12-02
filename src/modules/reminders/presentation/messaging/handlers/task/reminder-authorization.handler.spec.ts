@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AcceptReminderAuthorization } from '../../../../application/use-cases/commands/reminder/accept-reminder-authorization/accept-reminder-authorization.use-case.js';
 import { ReminderAuthorizationHandler } from './reminder-authorization.handler.js';
+import { ReadOrganizationActivity } from '../../../../application/use-cases/queries/lifecycle/read-organization-activity/read-organization-activity.use-case.js';
 
 type Subscription = EventSubscription<
   typeof eventSchemas,
@@ -25,7 +26,7 @@ const DECISION = {
 };
 
 /** Replays the generated schema's output with a scoped broker delivery context. */
-async function harness() {
+async function harness(status: 'active' | 'pending' | 'deleted' = 'active') {
   const subscribe = vi
     .fn<(subscription: Subscription) => Promise<void>>()
     .mockResolvedValue(undefined);
@@ -33,6 +34,7 @@ async function harness() {
   const handler = new ReminderAuthorizationHandler(
     { subscribe } as unknown as EventConsumers,
     { execute: accept } as unknown as AcceptReminderAuthorization,
+    new ReadOrganizationActivity({ read: () => Promise.resolve(status) }),
   );
   await handler.onApplicationBootstrap();
   const [subscription] = subscribe.mock.calls[0] ?? [];
@@ -86,5 +88,13 @@ describe('ReminderAuthorizationHandler', () => {
     const stopped = new Error('Broker shutdown');
     await expect(deliver(DECISION, AbortSignal.abort(stopped))).rejects.toBe(stopped);
     expect(accept).not.toHaveBeenCalled();
+  });
+
+  it('ignores a decision while the deletion of the organization is pending or done', async () => {
+    for (const status of ['pending', 'deleted'] as const) {
+      const { accept, deliver } = await harness(status);
+      await deliver(DECISION);
+      expect(accept).not.toHaveBeenCalled();
+    }
   });
 });

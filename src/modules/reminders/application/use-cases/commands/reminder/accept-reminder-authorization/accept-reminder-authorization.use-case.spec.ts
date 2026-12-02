@@ -65,6 +65,8 @@ function fixture() {
     ),
   );
   const store: ReminderAuthorizationStore = {
+    readOrganizationStatus: vi.fn(() => Promise.resolve('active' as const)),
+    deferWhilePending: vi.fn(),
     allocateAttemptId,
     findAttempt: vi.fn((org, id) =>
       Promise.resolve(
