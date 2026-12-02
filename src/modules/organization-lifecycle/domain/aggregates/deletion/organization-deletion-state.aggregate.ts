@@ -154,7 +154,8 @@ export class OrganizationDeletionState {
    * - a pending deletion newer than the state stops the organization (or keeps it stopped) and
    *   records its `deleteAt`, deletion and sequence, so a late older event is stale;
    * - a release, at least as recent as the state, starts a stopped organization again and records
-   *   its sequence as the cancellation;
+   *   its sequence as the cancellation; on an organization already active, a newer release only
+   *   advances the applied sequence (`stale`: nothing to start again);
    * - a final deletion records the terminal fence, whatever the sequence, and keeps the status: the
    *   tombstone comes only from `organization.deleted.v1` or the tombstone export.
    *
@@ -198,7 +199,21 @@ export class OrganizationDeletionState {
       };
     }
     requireSequence(reconciliation.deletionSequence, 0);
-    if (current.status !== 'pending' || reconciliation.deletionSequence < current.appliedSequence) {
+    if (current.status !== 'pending') {
+      // Already active (a cancellation applied meanwhile): nothing to release, but the newer
+      // authoritative sequence is kept, so a delayed event between the two stays stale.
+      if (reconciliation.deletionSequence <= current.appliedSequence) {
+        return { state: this, outcome: 'stale' };
+      }
+      return {
+        state: new OrganizationDeletionState({
+          ...current,
+          appliedSequence: reconciliation.deletionSequence,
+        }),
+        outcome: 'stale',
+      };
+    }
+    if (reconciliation.deletionSequence < current.appliedSequence) {
       return { state: this, outcome: 'stale' };
     }
     return {

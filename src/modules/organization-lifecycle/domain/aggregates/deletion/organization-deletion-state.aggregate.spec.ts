@@ -276,6 +276,27 @@ describe('OrganizationDeletionState', () => {
     expect(event.state.snapshot).toMatchObject({ status: 'active', emailedSequence: 2 });
   });
 
+  it('keeps a newer release sequence on an organization already active, so a delayed scheduling stays stale', () => {
+    const active = OrganizationDeletionState.initial(atelierNord)
+      .apply(schedule(1))
+      .state.apply(cancel(2)).state;
+    const released = active.reconcile({ kind: 'released', deletionSequence: 4 });
+    expect(released.outcome).toBe('stale');
+    expect(released.state.snapshot).toMatchObject({
+      status: 'active',
+      appliedSequence: 4,
+      emailedSequence: 2,
+      deletionId: deletionA,
+      deleteAt: null,
+    });
+    expect(released.state.apply(schedule(3, deletionB))).toMatchObject({
+      outcome: 'stale',
+      emailDue: false,
+    });
+    expect(released.state.reconcile({ kind: 'released', deletionSequence: 4 }).state).toBe(
+      released.state,
+    );
+  });
   it('releases a stop whose sequence equals the applied one', () => {
     const pending = OrganizationDeletionState.initial(atelierNord).apply(schedule(1)).state;
     expect(pending.reconcile({ kind: 'released', deletionSequence: 1 }).outcome).toBe('applied');

@@ -52,6 +52,20 @@ These skills fix the engineering standards this service follows. They are target
 
 The `cadenway-api-contracts` repository owns HTTP and event specifications. Consumers use published `@cadenway/contracts` packages and `@cadenway/nest-messaging`; do not redefine payloads or connect to another service's database. Change contracts first, then the producing service, followed by gateways and listeners, and finally the webapp. Planned event names on this page must be checked against the actual published specification before use.
 
+## Rollout of the organization deletion
+
+Minimum rollback target: step 1 of the reconciliation of the stops (a scheduling listed by
+`GET /internal/v1/pending-organization-deletions` that no event applied) and step 2 (a newer
+`pending-deletion` answer of the lookup for another deletion) write a nameless reconciled pending
+state: a `pending` row whose `organization_name` is `null`, since the exports carry no name. The
+aggregate validation of the previous release (`OrganizationDeletionState` refuses a `pending`
+state without an organization name) cannot load such a row, and that release also ignores the
+terminal fence. No such row can exist before organization-service enables
+`ORGANIZATION_DELETION_ENABLED`, never switched on so far: until then nothing is pending. The
+rollout order puts every replica of this service on this release, with
+`NOTIFICATION_ORGANIZATION_DELETION_ENABLED` on, before that switch; from the switch on, this
+release is the minimum rollback target of notification-service.
+
 ## References
 
 [Interactive mockup](https://claude.ai/artifact/KYRM7AnsYLiBLBLKy8i4HE), [integration guide](https://claude.ai/artifact/CpJHVCiFfF9j3KbHQ2S1Et), and [repositories and packages](https://claude.ai/artifact/BPinmYxoF3mbK8w9BMB43N). Use [AGENTS.md](../AGENTS.md) as the local source for ownership and hard limits.

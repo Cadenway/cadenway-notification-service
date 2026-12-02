@@ -15,14 +15,17 @@ export class ReconcileOrganizationDeletion {
   // #endregion
 
   // #region Methods
-  /** Saves the new state only when the answer applied. */
+  /**
+   * Saves the new state when it changed: the answer applied, or a newer release only advanced the
+   * sequence of an organization already active (`stale`, nothing to start again).
+   */
   public execute(
     input: ReconcileOrganizationDeletionInput,
   ): Promise<ReconcileOrganizationDeletionOutput> {
     return this.work.run(input.organizationId, async (store) => {
       const current = await store.lock(input.organizationId);
       const { state, outcome } = current.reconcile(input.reconciliation);
-      if (outcome === 'applied') await store.save(state);
+      if (state !== current) await store.save(state);
       return outcome;
     });
   }

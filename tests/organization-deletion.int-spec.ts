@@ -42,6 +42,7 @@ import { z } from 'zod';
 import { AppModule } from '../src/app.module.js';
 import { appConfigSchema } from '../src/config/app-config.js';
 import { RECOVER_DELETED_ORGANIZATIONS_QUEUE } from '../src/config/job-queues.js';
+import { ApplyOrganizationDeletion } from '../src/modules/organization-lifecycle/public/deletion/apply-organization-deletion.js';
 import { notificationIdentityTestKey } from './support/notification-identity-test-config.js';
 
 // The deletion of an organization end to end, on the dependencies of compose.dev.yaml started as a
@@ -218,6 +219,7 @@ describe('deletion of an organization', () => {
   let lookupFailure: 404 | 503 | null = null;
   let tombstonesUnavailable = false;
   let pendingCursorRejections = 0;
+  let beforeLookup: ((organizationIds: readonly string[]) => Promise<void>) | null = null;
   const pendingCursors: (string | undefined)[] = [];
   let endpoint: ReturnType<typeof createServer> | undefined;
   let notification: NestExpressApplication | undefined;
@@ -325,6 +327,7 @@ describe('deletion of an organization', () => {
       JSON.parse(Buffer.concat(chunks).toString('utf8')),
     );
     lookups.push(organizationIds);
+    await beforeLookup?.(organizationIds);
     const answer = GetOrganizationDeletionStatesInternalResponse.parse({
       items: organizationIds.flatMap((id) => {
         const state = deletionStates.get(id);
@@ -1208,5 +1211,64 @@ describe('deletion of an organization', () => {
     }
     const lookedUp = lookups.slice(lookedUpBefore).flat();
     for (const organizationId of listed) expect(lookedUp).not.toContain(organizationId);
+  });
+
+  it('keeps the newer sequence of an active answer when a cancellation was applied before it', async () => {
+    const stopped = pendingOrganization(1);
+    await waitUntilHandled('apply-organization-deletion-scheduled');
+    await expectMails(stopped.owner, ['The deletion of your organization is scheduled']);
+    deletionStates.set(stopped.organizationId, {
+      organizationId: stopped.organizationId,
+      status: 'active',
+      deletionSequence: 4,
+      pendingDeletion: null,
+    });
+    // The cancellation (sequence 2) is applied after the stop was listed, before the answer.
+    beforeLookup = async (organizationIds) => {
+      if (!organizationIds.includes(stopped.organizationId)) return;
+      beforeLookup = null;
+      await runWithOrganizationContext(
+        {
+          organizationId: stopped.organizationId,
+          actor: { type: 'system', id: null },
+          role: null,
+          scopes: [],
+        },
+        () =>
+          app()
+            .get(ApplyOrganizationDeletion)
+            .execute({
+              organizationId: stopped.organizationId,
+              transition: {
+                kind: 'cancelled',
+                deletionSequence: 2,
+                deletionId: stopped.deletionId,
+              },
+            }),
+      );
+    };
+    try {
+      await runFullScan();
+    } finally {
+      beforeLookup = null;
+    }
+    expect(await stateOf(stopped.organizationId)).toMatchObject({
+      status: 'active',
+      applied_sequence: 4,
+    });
+
+    // A scheduling delayed between the two sequences stays stale and sends nothing.
+    publish(
+      ORGANIZATION_DELETION_SCHEDULED_V1,
+      scheduled(stopped.organizationId, stopped.owner, 3, randomUUID()),
+    );
+    await waitUntilHandled('apply-organization-deletion-scheduled');
+    expect(await stateOf(stopped.organizationId)).toMatchObject({
+      status: 'active',
+      applied_sequence: 4,
+      emailed_sequence: 2,
+      delete_at: null,
+    });
+    await expectMails(stopped.owner, ['The deletion of your organization is scheduled']);
   });
 });

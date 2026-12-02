@@ -61,7 +61,9 @@ None: organization deletion applies the events through `ApplyOrganizationDeletio
   the sequence held under the exclusive lock ("Reconciliation of the stops"): a pending deletion
   newer than the state stops the organization and records `deleteAt`, the deletion and the
   sequence; a release at least as recent as a pending state starts it again and records the
-  sequence as the cancellation; a final deletion sets the terminal fence, whatever the sequence,
+  sequence as the cancellation, and a newer release of an organization already active (a
+  cancellation applied meanwhile) only advances its sequence, so a delayed event between the two
+  stays stale; a final deletion sets the terminal fence, whatever the sequence,
   and keeps the status. Behind the fence every scheduling, cancellation or reconciliation is
   `dropped`; the final deletion still applies and writes the tombstone.
 - `ReadOrganizationStatus` takes a shared transaction lock of the organization and a transition its
@@ -85,6 +87,16 @@ which erases every module, depends on them: no module cycle. The version of the 
 events carry is never used for ordering. The e-mailed sequence lives beside the applied one, under
 the same lock, since the rule that makes an e-mail due compares both and the fence. Migration `0017`
 only adds defaulted columns and checks the previous version's writes satisfy, and relaxes the
-pending check so a reconciled stop may have no name. The previous version cannot load such a row
-and ignores the terminal fence, so once `NOTIFICATION_ORGANIZATION_DELETION_ENABLED` has been on with
-this release, this release is the minimum rollback target.
+pending check so a reconciled stop may have no name.
+
+Rollout rule, minimum rollback target: step 1 of the reconciliation of the stops (a scheduling listed by
+`GET /internal/v1/pending-organization-deletions` that no event applied) and step 2 (a newer
+`pending-deletion` answer of the lookup for another deletion) write a nameless reconciled pending
+state: a `pending` row whose `organization_name` is `null`, since the exports carry no name. The
+aggregate validation of the previous release (`OrganizationDeletionState` refuses a `pending`
+state without an organization name) cannot load such a row, and that release also ignores the
+terminal fence. No such row can exist before organization-service enables
+`ORGANIZATION_DELETION_ENABLED`, never switched on so far: until then nothing is pending. The
+rollout order puts every replica of this service on this release, with
+`NOTIFICATION_ORGANIZATION_DELETION_ENABLED` on, before that switch; from the switch on, this
+release is the minimum rollback target of notification-service.

@@ -156,3 +156,14 @@ progress in a system transaction.
 - Operators grant the three durables to the `notification` NATS user and the trust of the
   `notification-service` issuer at organization-service for the export before enabling the flag,
   and enable it before organization-service enables the scheduling.
+- Rollout rule, minimum rollback target: step 1 of the reconciliation of the stops (a scheduling listed by
+  `GET /internal/v1/pending-organization-deletions` that no event applied) and step 2 (a newer
+  `pending-deletion` answer of the lookup for another deletion) write a nameless reconciled pending
+  state: a `pending` row whose `organization_name` is `null`, since the exports carry no name. The
+  aggregate validation of the previous release (`OrganizationDeletionState` refuses a `pending`
+  state without an organization name) cannot load such a row, and that release also ignores the
+  terminal fence. No such row can exist before organization-service enables
+  `ORGANIZATION_DELETION_ENABLED`, never switched on so far: until then nothing is pending. The
+  rollout order puts every replica of this service on this release, with
+  `NOTIFICATION_ORGANIZATION_DELETION_ENABLED` on, before that switch; from the switch on, this
+  release is the minimum rollback target of notification-service.
