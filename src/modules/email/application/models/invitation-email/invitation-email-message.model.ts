@@ -74,5 +74,17 @@ export interface InvitationEmailMessage {
    * @readonly
    */
   readonly expiresAt: Date;
+
+  /**
+   * Property language
+   *
+   * @description
+   * BCP 47 tag of the event, the default language of the organization (the invitee may have no
+   * account): the e-mail is French for `fr` and `fr-*`, English otherwise.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly language: string;
   // #endregion
 }

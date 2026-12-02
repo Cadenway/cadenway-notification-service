@@ -54,6 +54,18 @@ export interface SecurityEmailMessage {
   readonly timeZone: string;
 
   /**
+   * Property language
+   *
+   * @description
+   * BCP 47 language tag of the account, as the event gives it: the e-mail is French for `fr` and
+   * `fr-*`, English otherwise.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly language: string;
+
+  /**
    * Property details
    *
    * @description

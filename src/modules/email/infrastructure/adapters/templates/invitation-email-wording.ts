@@ -1,13 +1,14 @@
 import type { InvitationEmailMessage } from '../../../application/models/invitation-email/invitation-email-message.model.js';
 import type { InvitationRole } from '../../../domain/value-objects/invitation-email/invitation-role.value-object.js';
+import type { EmailLocale } from './email-locale.js';
 
 /**
  * Interface InvitationEmailContext
  *
  * @description
- * The values of the "invitation" template, worded in French as the "Invitation" e-mail of the
- * Emails artboard of the mockup says them. Plain text: the HTML part escapes them, the subject and
- * the text part do not.
+ * The values of the "invitation" template, worded in the language of the e-mail: in French as the
+ * "Invitation" e-mail of the Emails artboard of the mockup says them, or in English. Plain text: the
+ * HTML part escapes them, the subject and the text part do not.
  */
 export interface InvitationEmailContext {
   // #region Properties
@@ -70,7 +71,8 @@ export interface InvitationEmailContext {
    * Property ofOrganization
    *
    * @description
-   * The organization after "un membre": "d’Atelier Nord", "de Studio Nord".
+   * The organization after "un membre" in French: "d’Atelier Nord", "de Studio Nord"; the name alone
+   * in English.
    *
    * @type {string}
    * @readonly
@@ -81,7 +83,7 @@ export interface InvitationEmailContext {
    * Property memberCountLabel
    *
    * @description
-   * The member count of the header: "18 membres", "1 membre".
+   * The member count of the header: "18 members", "1 member", "18 membres".
    *
    * @type {string}
    * @readonly
@@ -92,7 +94,8 @@ export interface InvitationEmailContext {
    * Property roleLabel
    *
    * @description
-   * The proposed role: "Administrateur", "Membre" or "Invité".
+   * The proposed role: "Administrator", "Member" or "Guest", "Administrateur", "Membre" or
+   * "Invité" in French.
    *
    * @type {string}
    * @readonly
@@ -103,7 +106,7 @@ export interface InvitationEmailContext {
    * Property expiryDate
    *
    * @description
-   * The day the invitation expires, in Paris: "16 novembre 2026".
+   * The day the invitation expires, in Paris: "November 16, 2026", "16 novembre 2026".
    *
    * @type {string}
    * @readonly
@@ -127,15 +130,15 @@ export interface InvitationEmailContext {
  * Constant ROLE_LABELS
  *
  * @description
- * The French names of the roles an invitation proposes, from the role select of the mockup
- * (Organisation › Membres) and the "Rôle proposé : Membre." of the "Invitation" e-mail.
+ * The names of the roles an invitation proposes, in each language: the English names of the role
+ * select of the web application (Organization › Members), and the French ones of the mockup
+ * (Organisation › Membres) and of the "Rôle proposé : Membre." of the "Invitation" e-mail.
  *
- * @type {Readonly<Record<InvitationRole, string>>}
+ * @type {Readonly<Record<EmailLocale, Readonly<Record<InvitationRole, string>>>>}
  */
-const ROLE_LABELS: Readonly<Record<InvitationRole, string>> = {
-  admin: 'Administrateur',
-  member: 'Membre',
-  guest: 'Invité',
+const ROLE_LABELS: Readonly<Record<EmailLocale, Readonly<Record<InvitationRole, string>>>> = {
+  en: { admin: 'Administrator', member: 'Member', guest: 'Guest' },
+  fr: { admin: 'Administrateur', member: 'Membre', guest: 'Invité' },
 };
 
 /**
@@ -166,14 +169,33 @@ const DATE_PARTS: Intl.DateTimeFormat = new Intl.DateTimeFormat('fr-FR', {
 });
 
 /**
- * Constant COUNT
+ * Constant ENGLISH_DATE
  *
  * @description
- * Formats a whole number in French, with the narrow no-break space between thousands.
+ * Formats the day, month and year of an instant in Paris, in English: "November 16, 2026".
  *
- * @type {Intl.NumberFormat}
+ * @type {Intl.DateTimeFormat}
  */
-const COUNT: Intl.NumberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+const ENGLISH_DATE: Intl.DateTimeFormat = new Intl.DateTimeFormat('en-US', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: TIME_ZONE,
+});
+
+/**
+ * Constant COUNTS
+ *
+ * @description
+ * Formats a whole number in each language: "1,200" in English, "1 200" in French, with the narrow
+ * no-break space between thousands.
+ *
+ * @type {Readonly<Record<EmailLocale, Intl.NumberFormat>>}
+ */
+const COUNTS: Readonly<Record<EmailLocale, Intl.NumberFormat>> = {
+  en: new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }),
+  fr: new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }),
+};
 
 /**
  * Constant ELIDING
@@ -266,41 +288,63 @@ export function ofOrganization(name: string): string {
  * Function memberCountLabel
  *
  * @description
- * The member count of the header of the e-mail: "18 membres", "1 membre". The space count of the
- * mockup ("· 6 espaces") is left out: the event does not carry it.
+ * The member count of the header of the e-mail: "18 members", "1 member", or "18 membres",
+ * "1 membre" in French. The space count of the mockup ("· 6 espaces") is left out: the event does
+ * not carry it.
  *
  * @param {number} count - Members that take a seat.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The count and its noun.
  */
-export function memberCountLabel(count: number): string {
-  return `${COUNT.format(count)} ${count === 1 ? 'membre' : 'membres'}`;
+export function memberCountLabel(count: number, locale: EmailLocale): string {
+  const noun: string =
+    locale === 'fr' ? (count === 1 ? 'membre' : 'membres') : count === 1 ? 'member' : 'members';
+  return `${COUNTS[locale].format(count)} ${noun}`;
 }
 
 /**
  * Function roleLabel
  *
  * @description
- * The French name of a proposed role.
+ * The name of a proposed role in the language of the e-mail.
  *
  * @param {InvitationRole} role - The role.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} Its label.
  */
-export function roleLabel(role: InvitationRole): string {
-  return ROLE_LABELS[role];
+export function roleLabel(role: InvitationRole, locale: EmailLocale): string {
+  return ROLE_LABELS[locale][role];
+}
+
+/**
+ * Function expiryDateLabel
+ *
+ * @description
+ * The day an invitation expires, in Paris, in the language of the e-mail: "November 16, 2026" in
+ * English, "16 novembre 2026" ("1er décembre 2026") in French.
+ *
+ * @param {Date} instant - When the invitation expires.
+ * @param {EmailLocale} locale - Language of the e-mail.
+ * @returns {string} The day, month and year.
+ */
+export function expiryDateLabel(instant: Date, locale: EmailLocale): string {
+  return locale === 'fr' ? frenchDate(instant) : ENGLISH_DATE.format(instant);
 }
 
 /**
  * Function invitationEmailContext
  *
  * @description
- * Words an invitation message for the "invitation" template.
+ * Words an invitation message for the "invitation" template, in the language of the e-mail.
  *
  * @param {InvitationEmailMessage} message - What the e-mail says.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @param {string} webAppUrl - Origin of the web application, without a trailing slash.
  * @returns {InvitationEmailContext} The values of the template.
  */
 export function invitationEmailContext(
   message: InvitationEmailMessage,
+  locale: EmailLocale,
   webAppUrl: string,
 ): InvitationEmailContext {
   return {
@@ -309,10 +353,11 @@ export function invitationEmailContext(
     inviterInitials: initialsOf(message.inviterName),
     organizationName: message.organizationName,
     organizationInitials: initialsOf(message.organizationName),
-    ofOrganization: ofOrganization(message.organizationName),
-    memberCountLabel: memberCountLabel(message.memberCount),
-    roleLabel: roleLabel(message.role),
-    expiryDate: frenchDate(message.expiresAt),
+    ofOrganization:
+      locale === 'fr' ? ofOrganization(message.organizationName) : message.organizationName,
+    memberCountLabel: memberCountLabel(message.memberCount, locale),
+    roleLabel: roleLabel(message.role, locale),
+    expiryDate: expiryDateLabel(message.expiresAt, locale),
     invitationUrl: `${webAppUrl}/invite/${encodeURIComponent(message.invitationId)}`,
   };
 }

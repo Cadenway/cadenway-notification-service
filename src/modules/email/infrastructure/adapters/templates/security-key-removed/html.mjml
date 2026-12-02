@@ -1,9 +1,7 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
-    <mj-preview
-      >Elle ne servira plus à vous connecter. Ce n’était pas vous ? Agissez vite.</mj-preview
-    >
+    <mj-preview>It can no longer be used to sign in. Wasn’t this you? Act quickly.</mj-preview>
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
     <mj-wrapper padding="32px 20px">
@@ -16,19 +14,22 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Clé de sécurité retirée
+            Security key removed
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            {{#if securityKeyName}}La clé de sécurité
-            <strong>{{ securityKeyName }}</strong> vient{{else}}Une clé de sécurité vient{{/if}}
-            d’être retirée de votre compte : elle ne servira plus à vous connecter.
+            {{#if securityKeyName}}
+            The security key <strong>{{ securityKeyName }}</strong> was just removed from your
+            account: it can no longer be used to sign in.
+            {{else}}
+            A security key was just removed from your account: it can no longer be used to sign in.
+            {{/if}}
           </mj-text>
           <mj-include path="../partials/client-rows.mjml" />
           <mj-divider border-width="1px" border-color="#e4e4e7" padding="0 0 20px 0" />
           <mj-text padding="0 0 20px 0">
-            <strong>Ce n’était pas vous ?</strong> Quelqu’un a peut-être accès à votre compte. Si
-            vous êtes encore connecté, changez votre mot de passe et vérifiez vos sessions, puis
-            prévenez l’administrateur de votre organisation.
+            <strong>Wasn’t this you?</strong> Someone may have access to your account. If you are
+            still signed in, change your password and check your sessions, then let the
+            administrator of your organization know.
           </mj-text>
           <mj-button
             href="{{securityUrl}}"
@@ -37,7 +38,7 @@
             color="#18181b"
             border="1px solid #e4e4e7"
           >
-            Gérer la vérification en deux étapes
+            Manage two-step verification
           </mj-button>
         </mj-column>
       </mj-section>

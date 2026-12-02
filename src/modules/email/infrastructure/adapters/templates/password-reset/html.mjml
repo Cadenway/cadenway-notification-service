@@ -1,9 +1,9 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
     <mj-preview
-      >Lien valable {{ validityMinutes }} minutes. Ignorez cet e-mail si la demande ne vient pas de
-      vous.</mj-preview
+      >Link valid for {{ validityMinutes }} minutes. Ignore this e-mail if you didn’t ask for
+      it.</mj-preview
     >
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
@@ -17,11 +17,11 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Choisir un nouveau mot de passe
+            Choose a new password
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            Une réinitialisation a été demandée pour <strong>{{ recipientEmail }}</strong
-            >. Choisissez un nouveau mot de passe avec le bouton ci-dessous.
+            A password reset was requested for <strong>{{ recipientEmail }}</strong
+            >. Choose a new password with the button below.
           </mj-text>
           <mj-button
             href="{{resetUrl}}"
@@ -30,10 +30,10 @@
             color="#ffffff"
             padding="0 0 20px 0"
           >
-            Choisir un nouveau mot de passe
+            Choose a new password
           </mj-button>
           <mj-text color="#5f616a" font-size="12px" line-height="20px" padding="0 0 20px 0">
-            Le bouton ne fonctionne pas ? Copiez ce lien dans votre navigateur :<br /><span
+            Button not working? Copy this link into your browser:<br /><span
               style="
                 color: #18181b;
                 font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -44,8 +44,8 @@
           </mj-text>
           <mj-include path="../partials/client-rows.mjml" />
           <mj-text color="#5f616a" font-size="12px" line-height="20px">
-            Le lien expire dans {{ validityMinutes }} minutes. Votre mot de passe actuel reste
-            valable tant que vous n’en choisissez pas un nouveau.
+            The link expires in {{ validityMinutes }} minutes. Your current password stays valid
+            until you choose a new one.
           </mj-text>
         </mj-column>
       </mj-section>

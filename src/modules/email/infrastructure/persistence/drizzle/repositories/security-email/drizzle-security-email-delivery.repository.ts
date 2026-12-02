@@ -340,6 +340,7 @@ export class DrizzleSecurityEmailDeliveryRepository implements SecurityEmailDeli
         readonly status: string;
         readonly occurredAt: Date;
         readonly sendBefore: Date;
+        readonly language: string;
         readonly recipientEmail: string | null;
         readonly recipientName: string | null;
         readonly timeZone: string | null;
@@ -352,6 +353,7 @@ export class DrizzleSecurityEmailDeliveryRepository implements SecurityEmailDeli
           status: securityEmailDeliveries.status,
           occurredAt: securityEmailDeliveries.occurredAt,
           sendBefore: securityEmailDeliveries.sendBefore,
+          language: securityEmailDeliveries.language,
           recipientEmail: pendingSecurityEmails.recipientEmail,
           recipientName: pendingSecurityEmails.recipientName,
           timeZone: pendingSecurityEmails.timeZone,
@@ -374,6 +376,7 @@ export class DrizzleSecurityEmailDeliveryRepository implements SecurityEmailDeli
         template: row.template === null ? null : oneOf(TEMPLATES, row.template, 'template'),
         status: oneOf(STATUSES, row.status, 'status'),
         window: SendWindow.between(row.occurredAt, row.sendBefore),
+        language: row.language,
         content:
           row.recipientEmail === null || row.recipientName === null || row.timeZone === null
             ? null

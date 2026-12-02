@@ -56,6 +56,18 @@ export interface CodeEmailDelivery {
   readonly validity: CodeValidity;
 
   /**
+   * Property language
+   *
+   * @description
+   * BCP 47 language tag the event gave, recorded in the send log: the e-mail is French for `fr`
+   * and `fr-*`, English otherwise.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly language: string;
+
+  /**
    * Property content
    *
    * @description

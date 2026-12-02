@@ -52,5 +52,17 @@ export interface CodeEmailMessage {
    * @readonly
    */
   readonly validityMinutes: number;
+
+  /**
+   * Property language
+   *
+   * @description
+   * BCP 47 language tag of the event, the language of the account: the e-mail is French for `fr`
+   * and `fr-*`, English otherwise.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly language: string;
   // #endregion
 }

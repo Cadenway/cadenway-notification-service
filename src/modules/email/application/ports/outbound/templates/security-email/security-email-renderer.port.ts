@@ -14,8 +14,8 @@ export interface SecurityEmailRenderer {
    * Method renderSecurityEmail
    *
    * @description
-   * Renders a security e-mail in French, the only language of the mockup, whatever the language of
-   * the event, with its dates in the time zone of the message.
+   * Renders a security e-mail in English, or in French when the language of the message is French
+   * (`fr`, `fr-*`), with its dates in the time zone of the message.
    *
    * @param {SecurityEmailMessage} message - What the e-mail says.
    * @returns {RenderedEmail} The subject and the two parts.

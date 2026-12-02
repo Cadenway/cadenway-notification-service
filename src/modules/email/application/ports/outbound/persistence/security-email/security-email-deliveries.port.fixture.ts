@@ -134,6 +134,7 @@ export class InMemorySecurityEmailDeliveries implements SecurityEmailDeliveries 
             template: stored.draft.template,
             status: stored.status,
             window: stored.draft.window,
+            language: stored.draft.language,
             content: this.contents.get(deliveryId) ?? null,
           },
     );

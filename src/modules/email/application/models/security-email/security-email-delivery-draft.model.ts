@@ -49,8 +49,8 @@ export interface SecurityEmailDeliveryDraft {
    * Property language
    *
    * @description
-   * BCP 47 language tag of the account, as the event gives it; the e-mail is French whatever it
-   * holds.
+   * BCP 47 language tag of the account, as the event gives it: the e-mail is French for `fr` and
+   * `fr-*`, English otherwise.
    *
    * @type {string}
    * @readonly

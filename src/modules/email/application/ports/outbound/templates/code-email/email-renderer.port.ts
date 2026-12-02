@@ -14,7 +14,8 @@ export interface EmailRenderer {
    * Method renderCodeEmail
    *
    * @description
-   * Renders a code e-mail in French, the only language of the mockup.
+   * Renders a code e-mail in English, or in French when the language of the message is French
+   * (`fr`, `fr-*`).
    *
    * @param {CodeEmailMessage} message - What the e-mail says.
    * @returns {RenderedEmail} The subject and the two parts.

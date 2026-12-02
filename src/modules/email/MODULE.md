@@ -3,7 +3,9 @@
 ## Purpose
 
 Sends the e-mails of the service. In this version, seventeen e-mails, from the Emails artboard of the
-mockup or new copy in its style, plus a notice for organization quotas:
+mockup or new copy in its style, plus a notice for organization quotas. Every e-mail to a person is in
+English, or in French when its language tag is French (`fr`, `fr-*`); the French names below are
+those of the mockup:
 
 - "Confirmation de l’adresse" for a code of purpose `email-verification` (sign-up);
 - "Code de connexion" for a code of purpose `sign-in` (sign-in without a password);
@@ -158,8 +160,9 @@ send the invitation again.
   the service recorded when it enqueued the job). The hourly sweep is the one exception: a system
   transaction across organizations, which only settles expired deliveries and deletes expired
   contents.
-- The code e-mails and the account e-mails are security e-mails ("Sécurité · toujours envoyé"):
-  always sent, whatever the preferences, in French whatever the language of the event, and with no
+- The code e-mails and the account e-mails are security e-mails ("Security · always sent"):
+  always sent, whatever the preferences, in the language of the event (French for `fr` and `fr-*`,
+  English otherwise), and with no
   `List-Unsubscribe` header nor link, since they cannot be turned off. The invitation e-mail
   retains its existing headers. The activity notice links to notification preferences, where the
   recipient can turn activity emails off.
@@ -235,7 +238,7 @@ send the invitation again.
   validation, then precompiles the three parts with Handlebars in strict mode, into
   `infrastructure/adapters/templates/generated/email-templates.js`, which is not committed.
   `pnpm build`, `pnpm start:dev` and Vitest run it; the image loads `handlebars/runtime` only.
-- **Copy of the code e-mails.** French, from the two templates of the Emails artboard, adapted to a
+- **Copy of the code e-mails.** The French version, from the two templates of the Emails artboard, adapted to a
   6-digit code valid 10 minutes: the code block of "Code de connexion" ("Valable 10 minutes, une
   seule fois") replaces the link of "Confirmation de l’adresse", and every mention of the validity
   reads as the lifetime of the code, which a delayed attempt does not make false; the workspace
@@ -243,7 +246,7 @@ send the invitation again.
   connexion" (the event carries no device); its warning reads "Ignorez cet e-mail et ne communiquez
   ce code à personne, même à l’assistance", since a sign-in code is asked without a password. The
   sign-in subject shows the code, as in the mockup.
-- **Copy of the invitation e-mail.** French, from the "Invitation" template of the Emails artboard:
+- **Copy of the invitation e-mail.** The French version, from the "Invitation" template of the Emails artboard:
   the subject, the preheader with the proposed role and the expiry date, the header with the
   initials and "{n} membres", the body, the "Rejoindre {organisation}" button, the expiry note and
   the footer "Vous recevez cet e-mail car un membre d’{organisation} a invité votre adresse.". Left
@@ -257,7 +260,7 @@ send the invitation again.
   has no template for it): subject "Confirmez votre nouvelle adresse e-mail", heading "Confirmez
   votre nouvelle adresse", the code block valid 15 minutes, and "Vous n’avez rien demandé ? Ignorez
   cet e-mail : l’adresse du compte ne changera pas." The code is not in the subject.
-- **Copy of the security e-mails.** French, from the "Compte et sécurité" group of the Emails
+- **Copy of the security e-mails.** The French version, from the "Compte et sécurité" group of the Emails
   artboard, with these changes: the rows "Appareil", "Adresse IP" and "Date" replace "Lieu
   (approximatif)" (no place is derived from the IP address); the reset link is valid 30 minutes,
   not the "1 heure" of the mockup, and its token sits in the fragment (`/reset#token=<token>`), so
@@ -266,7 +269,9 @@ send the invitation again.
   session a été fermée", or "Vos autres sessions restent ouvertes.", the wording of the reset
   screen) instead of the fixed "3"; the subject of "Nouvelle connexion" names the browser and the
   operating system without versions and falls back on "Nouvelle connexion à votre compte Cadenway"
-  when either is unknown; "Suppression du compte" counts its delay from `deleteAt` and leaves out
+  when either is unknown, and its preheader leaves out the IP address of the mockup ("{date}. Vérifiez
+  vos sessions si ce n’était pas vous."), so that a full IPv6 address cannot push it past 90
+  characters; "Suppression du compte" counts its delay from `deleteAt` and leaves out
   the note about exporting the data, since no export exists yet. The notice of a changed address
   (to the previous one) and of a cancelled deletion are new copy in the style of "Mot de passe
   modifié". The notice of a changed address offers no link to revert the change: the contract has
@@ -283,18 +288,38 @@ send the invitation again.
   10", the wording of the interface), `security-key-added` and `security-key-removed` (naming the
   key) are new copy in the same frame and tone, with the rows "Appareil", "Adresse IP" and "Date",
   a "Ce n’était pas vous ?" paragraph and the same button. No subject names a key.
-- **Frame of the security e-mails.** "Sécurité · toujours envoyé", the label of the artboard, in the
-  header; "E-mail de sécurité lié à votre compte : il ne peut pas être désactivé." in the footer;
-  no `List-Unsubscribe`, since nothing can turn them off. The code e-mails share it.
+- **Frame of the security e-mails.** "Security · always sent" ("Sécurité · toujours envoyé", the
+  label of the artboard) in the header; "Security e-mail about your account: it cannot be turned off."
+  ("E-mail de sécurité lié à votre compte : il ne peut pas être désactivé.") in the footer; no
+  `List-Unsubscribe`, since nothing can turn them off. The code e-mails share it.
 - **Send window of the notices.** The contracts give the notices no expiry; this service sends one
   within a day of its event (`noticeWindow`) and skips it after: a day covers the retries and an
   outage of the SMTP server, and bounds how long the address, the device and the IP address wait
   in `pending_security_emails`.
-- **Dates.** In the time zone of the account (`timeZone` of the event), "(heure de Paris)" for
-  Paris as the mockup writes it and the offset elsewhere ("(UTC−5)"); a zone the runtime does not
-  know reads as Paris.
-- **Language.** Every recipient gets French, whatever the `language` of the event: the mockup has
-  no other language; the send logs keep that language.
+- **Dates.** In the time zone of the account (`timeZone` of the event), "(heure de Paris)" or
+  "(Paris time)" for Paris as the mockup writes it and the offset elsewhere ("(UTC−5)", in both
+  languages); a zone the runtime does not know reads as Paris. English dates read "November 9, 2026
+  at 2:10 PM", French ones "9 novembre 2026 à 14:10". The expiry of an invitation is the day in
+  Paris in either language.
+- **Language.** English is the default language; French only for a well-formed French language tag
+  (`fr`, or `fr-` followed by subtags of 1 to 8 letters or digits, whatever its case), any other
+  tag, an empty one or a malformed one (`fr-`, `fr--CA`) getting English (`emailLocaleOf`). The
+  code and security e-mails use the `language` of their event, the language of the account (at
+  sign-up, the language identity-service gives the new account); the invitation uses the `language` of
+  `invitation.issued.v1`, the default language of the organization, since the invitee may have no
+  account; the activity notice and the quota alert use the account language their caller passes; the
+  sales e-mail is English only. The send logs already kept that tag (`language` of
+  `code_email_deliveries`, `invitation_email_deliveries` and `security_email_deliveries`): the job
+  reads it back from the delivery at render time, so no job payload changed and a job enqueued by
+  the previous version renders in its language. A delivery recorded before this version sends in
+  the language its event gave.
+- **Translations.** A translated template keeps its English source (`html.mjml`, `text.hbs`,
+  `subject.hbs`) and its French translation beside it (`html.fr.mjml`, `text.fr.hbs`,
+  `subject.fr.hbs`, with the `.fr.mjml` partials), compiled as `<template>` and `<template>.fr`;
+  the values the renderer computes (roles, member counts, devices, dates, closed sessions, backup
+  codes) are worded in the same language. The French copy is the one described above, word for word;
+  the English copy is its source, with the names of the web application ("Administrator", "Member",
+  "Guest", "Backup codes", "7 unused codes out of 10", "Former member").
 - **Links.** `WEB_APP_URL` (default `http://app.cadenway.localhost`, the local stack) builds
   `List-Unsubscribe`, the "Ouvrir la page de connexion" button (`/login/code`, the link of the
   mockup), the "Rejoindre" button (`/invite/<invitationId>`, the link the contract of

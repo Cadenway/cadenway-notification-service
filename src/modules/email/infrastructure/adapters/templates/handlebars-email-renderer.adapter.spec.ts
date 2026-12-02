@@ -267,18 +267,25 @@ describe('HandlebarsEmailRenderer', () => {
    * Function render
    *
    * @description
-   * Renders a template for Camille Martin, with the code of the mockup.
+   * Renders a template for Camille Martin, with the code of the mockup, in French unless told
+   * otherwise.
    *
    * @param {CodeEmailTemplate} template - The template.
    * @param {string} recipientName - The name to greet.
+   * @param {string} language - The language tag of the event.
    * @returns {RenderedEmail} The e-mail.
    */
-  function render(template: CodeEmailTemplate, recipientName = 'Camille Martin'): RenderedEmail {
+  function render(
+    template: CodeEmailTemplate,
+    recipientName = 'Camille Martin',
+    language = 'fr',
+  ): RenderedEmail {
     return renderer.renderCodeEmail({
       template,
       recipientName,
       code: OneTimeCode.of('482913'),
       validityMinutes: 10,
+      language,
     });
   }
 
@@ -336,7 +343,7 @@ describe('HandlebarsEmailRenderer', () => {
         }
       });
 
-      it('declares French as the language of the HTML part', () => {
+      it('declares French as the language of the HTML part of a French account', () => {
         expect(render(template).html).toMatch(/<html lang="fr"/u);
       });
 
@@ -355,6 +362,7 @@ describe('HandlebarsEmailRenderer', () => {
         recipientName: 'Camille Martin',
         code: OneTimeCode.of('208457'),
         validityMinutes: 15,
+        language: 'fr-FR',
       });
 
       expect(email.subject).toBe('Confirmez votre nouvelle adresse e-mail');
@@ -474,6 +482,115 @@ describe('HandlebarsEmailRenderer', () => {
       expect(email.html).toContain(`href="${WEB_APP_URL}/login/code"`);
       expect(visibleTextOf(email.html)).toContain('Ouvrir la page de connexion');
       expect(email.text).toContain(`Ouvrir la page de connexion : ${WEB_APP_URL}/login/code`);
+    });
+  });
+
+  describe('code e-mails in English', () => {
+    describe.each<CodeEmailTemplate>(['email-verification', 'sign-in', 'email-change'])(
+      '%s',
+      (template) => {
+        it.each(['en', 'en-GB', 'de-DE', 'es', ''])(
+          'is written in English for the language "%s", the default',
+          (language) => {
+            const email: RenderedEmail = render(template, 'Camille Martin', language);
+            const visible: string = visibleTextOf(email.html);
+
+            expect(email.html).toMatch(/<html lang="en"/u);
+            expect(visible).toContain('Cadenway Security · always sent');
+            for (const part of [visible, email.text]) {
+              expect(part).toContain('Valid for 10 minutes, single use');
+              expect(part).toContain(
+                'Security e-mail about your account: it cannot be turned off.',
+              );
+              expect(part).not.toContain('Valable');
+              expect(part).not.toContain('Sécurité');
+            }
+            expect(occurrences(email.html, '482 913')).toBe(1);
+            expect(occurrences(email.text, '482 913')).toBe(1);
+            expect(email.subject.length).toBeLessThanOrEqual(60);
+            expect(preheaderOf(email.html).length).toBeGreaterThan(0);
+            expect(preheaderOf(email.html).length).toBeLessThanOrEqual(90);
+            for (const part of [email.subject, email.html, email.text]) {
+              expect(part).not.toMatch(/\{\{|\}\}|undefined/u);
+            }
+          },
+        );
+
+        it.each(['fr', 'fr-FR', 'fr-CA', 'FR-be'])(
+          'is written in French for the French language "%s"',
+          (language) => {
+            const email: RenderedEmail = render(template, 'Camille Martin', language);
+
+            expect(email.html).toMatch(/<html lang="fr"/u);
+            expect(email.text).toContain('Valable 10 minutes, une seule fois');
+          },
+        );
+      },
+    );
+
+    it('shows the code in the subject of the sign-in code, and links to the sign-in page', () => {
+      const email: RenderedEmail = render('sign-in', 'Camille Martin', 'en');
+
+      expect(email.subject).toBe('482 913 is your Cadenway sign-in code');
+      expect(preheaderOf(email.html)).toBe(
+        'Code valid for 10 minutes. Don’t share it with anyone, not even support.',
+      );
+      expect(email.html).toContain(`href="${WEB_APP_URL}/login/code"`);
+      expect(email.text).toBe(
+        [
+          'YOUR SIGN-IN CODE',
+          '',
+          'Enter this code on the sign-in page to access Cadenway.',
+          '',
+          '    482 913',
+          '    Valid for 10 minutes, single use',
+          '',
+          'Didn’t ask for this? Ignore this e-mail and don’t share this code with anyone, not even support.',
+          '',
+          `Open the sign-in page: ${WEB_APP_URL}/login/code`,
+          '',
+          '--',
+          'Security e-mail about your account: it cannot be turned off.',
+          'Cadenway · 12 rue de la Charité, 69002 Lyon',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    it('greets the new account and asks to confirm the address with the code', () => {
+      const email: RenderedEmail = render('email-verification', 'Camille Martin', 'en-US');
+
+      expect(email.subject).toBe('Confirm your address to activate your account');
+      expect(preheaderOf(email.html)).toBe(
+        'A code to finish signing up for Cadenway, valid for 10 minutes.',
+      );
+      expect(email.text).toBe(
+        [
+          'WELCOME TO CADENWAY',
+          '',
+          'Hello Camille Martin, your account has been created. Confirm your address with this code to start organizing your tasks and spaces.',
+          '',
+          '    482 913',
+          '    Valid for 10 minutes, single use',
+          '',
+          'Didn’t create an account? Ignore this e-mail: nothing will be activated.',
+          '',
+          '--',
+          'Security e-mail about your account: it cannot be turned off.',
+          'Cadenway · 12 rue de la Charité, 69002 Lyon',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    it('asks to confirm a new address, greets without a name when none is left, and escapes it', () => {
+      const anonymous: RenderedEmail = render('email-change', '', 'en');
+      const marked: RenderedEmail = render('email-change', 'Camille <i>M.</i>', 'en');
+
+      expect(anonymous.subject).toBe('Confirm your new e-mail address');
+      expect(anonymous.text).toContain('Hello, enter this code in Cadenway');
+      expect(marked.html).toContain('Hello Camille &lt;i&gt;M.&lt;/i&gt;,');
+      expect(marked.html).not.toContain('<i>M.</i>');
     });
   });
 
@@ -623,7 +740,7 @@ describe('HandlebarsEmailRenderer', () => {
      *
      * @description
      * Renders a security e-mail for Camille Martin, on 9 November 2026 at 14:10 in Paris, with a
-     * window of 30 minutes.
+     * window of 30 minutes, in French unless told otherwise.
      *
      * @param {SecurityEmailDetails} details - What the template shows.
      * @param {Partial<SecurityEmailMessage>} overrides - Fields of the message to change.
@@ -638,6 +755,7 @@ describe('HandlebarsEmailRenderer', () => {
         occurredAt: new Date('2026-11-09T13:10:00.000Z'),
         validityMinutes: 30,
         timeZone: 'Europe/Paris',
+        language: 'fr',
         details,
         ...overrides,
       });
@@ -670,7 +788,7 @@ describe('HandlebarsEmailRenderer', () => {
         expect(preheaderOf(email.html).length).toBeLessThanOrEqual(90);
       });
 
-      it('shows the frame of the security e-mails, in French, with no unsubscription', () => {
+      it('shows the frame of the security e-mails, in French for a French account, with no unsubscription', () => {
         const email: RenderedEmail = secure(DETAILS[template]);
 
         expect(email.html).toMatch(/<html lang="fr"/u);
@@ -852,7 +970,7 @@ describe('HandlebarsEmailRenderer', () => {
 
         expect(email.subject).toBe('Nouvelle connexion depuis Safari sur iOS');
         expect(preheaderOf(email.html)).toBe(
-          '86.247.12.30 · 9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
+          '9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
         );
         expect(email.html).toContain(`href="${WEB_APP_URL}/account/security"`);
         expect(email.text).toBe(
@@ -1302,8 +1420,246 @@ describe('HandlebarsEmailRenderer', () => {
 
       expect(email.text).toContain('Adresse IP : Adresse inconnue');
       expect(preheaderOf(email.html)).toBe(
-        'Adresse inconnue · 9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
+        '9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
       );
+    });
+
+    it.each(['fr', 'en'])(
+      'keeps the %s preheader of a new sign-in within 90 characters for a full IPv6 address and the longest date',
+      (language) => {
+        const ipAddress: string = 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff';
+        const email: RenderedEmail = secure(
+          { template: 'new-device', client: { ...firefoxOnWindows, ipAddress } },
+          // 30 September at 12:59 in Paris (10:59 UTC): the longest month, day and time.
+          { occurredAt: new Date('2026-09-30T10:59:00.000Z'), language },
+        );
+        const preheader: string = preheaderOf(email.html);
+
+        expect(preheader).toBe(
+          language === 'fr'
+            ? '30 septembre à 12:59. Vérifiez vos sessions si ce n’était pas vous.'
+            : 'September 30 at 12:59 PM. Check your sessions if this wasn’t you.',
+        );
+        expect(preheader.length).toBeLessThanOrEqual(90);
+        expect(preheader).not.toContain(ipAddress);
+        expect(email.text).toContain(ipAddress);
+      },
+    );
+
+    describe('in English', () => {
+      /**
+       * Constant ENGLISH_FOOTER
+       *
+       * @description
+       * The last lines of the text part of every English security e-mail.
+       *
+       * @type {readonly string[]}
+       */
+      const ENGLISH_FOOTER: readonly string[] = [
+        '--',
+        'Security e-mail about your account: it cannot be turned off.',
+        'Cadenway · 12 rue de la Charité, 69002 Lyon',
+        '',
+      ];
+
+      /**
+       * Function secureInEnglish
+       *
+       * @description
+       * Renders a security e-mail for an account whose language is English.
+       *
+       * @param {SecurityEmailDetails} details - What the template shows.
+       * @param {Partial<SecurityEmailMessage>} overrides - Fields of the message to change.
+       * @returns {RenderedEmail} The e-mail.
+       */
+      function secureInEnglish(
+        details: SecurityEmailDetails,
+        overrides: Partial<SecurityEmailMessage> = {},
+      ): RenderedEmail {
+        return secure(details, { language: 'en', ...overrides });
+      }
+
+      describe.each<SecurityEmailTemplate>([
+        'password-reset',
+        'password-changed',
+        'email-changed',
+        'new-device',
+        'deletion-scheduled',
+        'deletion-cancelled',
+        ...TWO_STEP_TEMPLATES,
+      ])('%s', (template) => {
+        it('is written in English with the frame of the security e-mails, within the lengths', () => {
+          const email: RenderedEmail = secureInEnglish(DETAILS[template]);
+          const visible: string = visibleTextOf(email.html);
+
+          expect(email.html).toMatch(/<html lang="en"/u);
+          expect(visible).toContain('Cadenway Security · always sent');
+          for (const part of [visible, email.text]) {
+            expect(part).toContain('Security e-mail about your account: it cannot be turned off.');
+            expect(part).not.toContain('Sécurité');
+            expect(part).not.toContain('vous');
+            expect(part).not.toContain('Manage notifications');
+          }
+          expect(email.subject.length).toBeLessThanOrEqual(60);
+          expect(preheaderOf(email.html).length).toBeGreaterThan(0);
+          expect(preheaderOf(email.html).length).toBeLessThanOrEqual(90);
+          for (const part of [email.subject, email.html, email.text]) {
+            expect(part).not.toMatch(/\{\{|\}\}|undefined|null/u);
+          }
+        });
+      });
+
+      it.each(['en-US', 'de-DE', 'es', ''])(
+        'falls back on English for the language "%s"',
+        (language) => {
+          const email: RenderedEmail = secure(DETAILS['password-changed'], { language });
+
+          expect(email.subject).toBe('Your password was changed');
+          expect(email.html).toMatch(/<html lang="en"/u);
+        },
+      );
+
+      it.each(['fr', 'fr-FR', 'fr-CA'])('keeps French for the language "%s"', (language) => {
+        const email: RenderedEmail = secure(DETAILS['password-changed'], { language });
+
+        expect(email.subject).toBe('Votre mot de passe a été modifié');
+        expect(email.html).toMatch(/<html lang="fr"/u);
+      });
+
+      it('writes the reset e-mail with the rows of the device, the IP address and the date', () => {
+        const resetUrl: string = `${WEB_APP_URL}/reset#token=${TOKEN}`;
+        const email: RenderedEmail = secureInEnglish(DETAILS['password-reset']);
+
+        expect(email.subject).toBe('Reset your Cadenway password');
+        expect(preheaderOf(email.html)).toBe(
+          'Link valid for 30 minutes. Ignore this e-mail if you didn’t ask for it.',
+        );
+        expect(visibleTextOf(email.html)).toContain(
+          'Device Firefox on Windows IP address 192.0.2.14 Date November 9, 2026 at 2:10 PM (Paris time)',
+        );
+        expect(email.text).toBe(
+          [
+            'CHOOSE A NEW PASSWORD',
+            '',
+            'A password reset was requested for camille.martin@ateliernord.fr. Choose a new password with the button below.',
+            '',
+            `Choose a new password: ${resetUrl}`,
+            '',
+            'Device: Firefox on Windows',
+            'IP address: 192.0.2.14',
+            'Date: November 9, 2026 at 2:10 PM (Paris time)',
+            '',
+            'The link expires in 30 minutes. Your current password stays valid until you choose a new one.',
+            '',
+            ...ENGLISH_FOOTER,
+          ].join('\n'),
+        );
+      });
+
+      it('states what happened to the sessions after a password change', () => {
+        expect(secureInEnglish(DETAILS['password-changed']).text).toContain(
+          'The password of your account was just changed. For your security, your 3 other sessions were closed.',
+        );
+        expect(secureInEnglish(passwordChangedFromSession).text).toContain(
+          'The password of your account was just changed. Your other sessions stay open.',
+        );
+      });
+
+      it('names the browser of a new sign-in in the subject, and dates it on 12 hours', () => {
+        const email: RenderedEmail = secureInEnglish(DETAILS['new-device'], {
+          occurredAt: new Date('2026-11-09T07:42:00.000Z'),
+        });
+
+        expect(email.subject).toBe('New sign-in from Safari on iOS');
+        expect(preheaderOf(email.html)).toBe(
+          'November 9 at 8:42 AM. Check your sessions if this wasn’t you.',
+        );
+        expect(email.text).toBe(
+          [
+            'NEW SIGN-IN DETECTED',
+            '',
+            'Your account was just used on a device we didn’t recognize.',
+            '',
+            'Device: Safari on iOS 18.1',
+            'IP address: 86.247.12.30',
+            'Date: November 9, 2026 at 8:42 AM (Paris time)',
+            '',
+            'If this was you, there’s nothing to do. Otherwise, close this session and change your password.',
+            '',
+            `Check my sessions: ${WEB_APP_URL}/account/security`,
+            '',
+            ...ENGLISH_FOOTER,
+          ].join('\n'),
+        );
+        expect(
+          secureInEnglish({
+            template: 'new-device',
+            client: { ...firefoxOnWindows, browser: null, ipAddress: null },
+          }).subject,
+        ).toBe('New sign-in to your Cadenway account');
+      });
+
+      it('dates the deletion from deleteAt and counts its delay', () => {
+        const email: RenderedEmail = secureInEnglish(DETAILS['deletion-scheduled'], {
+          occurredAt: new Date('2026-11-09T15:30:00.000Z'),
+        });
+
+        expect(email.subject).toBe('The deletion of your account is scheduled');
+        expect(preheaderOf(email.html)).toBe(
+          'Your account will be deleted on December 9, 2026. You can still cancel.',
+        );
+        expect(email.html).toContain('<strong>30 days</strong>');
+        expect(email.text).toBe(
+          [
+            'DELETION SCHEDULED FOR DECEMBER 9',
+            '',
+            'As requested, your account and your personal data will be permanently deleted in 30 days. Until then, signing in is enough to cancel.',
+            '',
+            'Deleted: Profile, preferences, API tokens, sessions',
+            'Kept: Tasks and documents of the organization, attributed to “Former member”',
+            '',
+            `Cancel the deletion: ${WEB_APP_URL}/account`,
+            '',
+            ...ENGLISH_FOOTER,
+          ].join('\n'),
+        );
+      });
+
+      it('counts the backup codes as the web application does', () => {
+        expect(secureInEnglish(DETAILS['two-step-enabled']).text).toContain(
+          'Backup codes: 10 codes generated',
+        );
+        expect(secureInEnglish(DETAILS['backup-codes-regenerated']).text).toContain(
+          'Backup codes: 10 unused codes out of 10',
+        );
+        expect(secureInEnglish(DETAILS['two-step-enabled']).text).toContain(
+          'Turned on: November 9, 2026 at 2:10 PM (Paris time)',
+        );
+      });
+
+      it('names the security key when it is showable, and no key otherwise', () => {
+        expect(secureInEnglish(DETAILS['security-key-added']).text).toContain(
+          '\n\nThe security key YubiKey 5C NFC was just added to your account: it can be used from your next sign-in.',
+        );
+        expect(
+          secureInEnglish({
+            template: 'security-key-removed',
+            securityKeyName: null,
+            client: firefoxOnWindows,
+          }).text,
+        ).toContain(
+          '\n\nA security key was just removed from your account: it can no longer be used to sign in.',
+        );
+      });
+
+      it('says the address is unknown when the event held no showable one', () => {
+        const email: RenderedEmail = secureInEnglish({
+          template: 'deletion-cancelled',
+          client: { ...firefoxOnWindows, ipAddress: null },
+        });
+
+        expect(email.text).toContain('IP address: Unknown address');
+      });
     });
   });
 
@@ -1315,7 +1671,7 @@ describe('HandlebarsEmailRenderer', () => {
      *
      * @description
      * Renders the invitation of the mockup: Hugo Durand invites to join Atelier Nord (18 members)
-     * as Membre, until 16 November 2026.
+     * as Membre, until 16 November 2026, in French unless told otherwise.
      *
      * @param {Partial<InvitationEmailMessage>} overrides - Fields to change.
      * @returns {RenderedEmail} The e-mail.
@@ -1328,6 +1684,7 @@ describe('HandlebarsEmailRenderer', () => {
         memberCount: 18,
         role: 'member',
         expiresAt: new Date('2026-11-16T09:15:00.000Z'),
+        language: 'fr',
         ...overrides,
       });
     }
@@ -1439,6 +1796,63 @@ describe('HandlebarsEmailRenderer', () => {
         expect(part).not.toMatch(/\{\{|\}\}/u);
         expect(part).not.toContain('undefined');
       }
+    });
+
+    it('writes the invitation in English for an organization whose language is not French', () => {
+      const email: RenderedEmail = invite({ language: 'en' });
+      const visible: string = visibleTextOf(email.html);
+
+      expect(email.html).toMatch(/<html lang="en"/u);
+      expect(email.subject).toBe('Hugo Durand invited you to join Atelier Nord');
+      expect(preheaderOf(email.html)).toBe(
+        'Proposed role: Member. The invitation expires on November 16, 2026.',
+      );
+      expect(email.text).toBe(
+        [
+          'Atelier Nord · 18 members',
+          '',
+          'Hugo Durand invited you to join the Atelier Nord organization on Cadenway, with the Member role.',
+          '',
+          `Join Atelier Nord: ${WEB_APP_URL}/invite/${invitationId}`,
+          '',
+          'The invitation expires on November 16, 2026. Don’t know Hugo? Ignore this e-mail.',
+          '',
+          '--',
+          'You are receiving this e-mail because a member of Atelier Nord invited your address.',
+          'Cadenway · 12 rue de la Charité, 69002 Lyon',
+          '',
+        ].join('\n'),
+      );
+      expect(visible).toContain('HD → AN Atelier Nord 18 members');
+      expect(visible).toContain('Join Atelier Nord');
+      expect(email.html).toContain('<strong>Member</strong> role.');
+      expect(email.html).toContain(`href="${WEB_APP_URL}/invite/${invitationId}"`);
+      for (const part of [email.subject, email.html, email.text]) {
+        expect(part).not.toMatch(/\{\{|\}\}|undefined/u);
+      }
+    });
+
+    it.each<[InvitationEmailMessage['role'], string]>([
+      ['admin', 'Administrator'],
+      ['member', 'Member'],
+      ['guest', 'Guest'],
+    ])('proposes the role %s as "%s" in English', (role, label) => {
+      const email: RenderedEmail = invite({ role, language: 'en-GB' });
+
+      expect(preheaderOf(email.html)).toBe(
+        `Proposed role: ${label}. The invitation expires on November 16, 2026.`,
+      );
+      expect(email.text).toContain(`with the ${label} role.`);
+    });
+
+    it.each([
+      ['de', 'en'],
+      ['es-ES', 'en'],
+      ['', 'en'],
+      ['fr', 'fr'],
+      ['fr-CA', 'fr'],
+    ])('writes the e-mail of an organization in "%s" in "%s"', (language, locale) => {
+      expect(invite({ language }).html).toMatch(new RegExp(`<html lang="${locale}"`, 'u'));
     });
   });
 

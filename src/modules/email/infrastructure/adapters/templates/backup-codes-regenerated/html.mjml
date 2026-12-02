@@ -1,9 +1,7 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
-    <mj-preview
-      >Les codes précédents ne fonctionnent plus. Ce n’était pas vous ? Agissez vite.</mj-preview
-    >
+    <mj-preview>The previous codes no longer work. Wasn’t this you? Act quickly.</mj-preview>
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
     <mj-wrapper padding="32px 20px">
@@ -16,11 +14,11 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Nouveaux codes de secours
+            New backup codes
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            De nouveaux codes de secours viennent d’être générés pour votre compte : les codes
-            précédents ne fonctionnent plus.
+            New backup codes were just generated for your account: the previous codes no longer
+            work.
           </mj-text>
           <mj-table
             border="1px solid #e4e4e7"
@@ -32,7 +30,7 @@
           >
             <tr style="border-bottom: 1px solid #e4e4e7">
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Codes de secours
+                Backup codes
               </td>
               <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
                 {{ backupCodesLabel }}
@@ -40,7 +38,7 @@
             </tr>
             <tr style="border-bottom: 1px solid #e4e4e7">
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Appareil
+                Device
               </td>
               <td style="padding: 10px 16px; font-weight: 500; vertical-align: top">
                 {{ deviceLabel }}
@@ -48,7 +46,7 @@
             </tr>
             <tr style="border-bottom: 1px solid #e4e4e7">
               <td style="padding: 10px 16px; color: #5f616a; width: 128px; vertical-align: top">
-                Adresse IP
+                IP address
               </td>
               <td
                 style="
@@ -71,14 +69,14 @@
             </tr>
           </mj-table>
           <mj-text color="#5f616a" font-size="12px" line-height="20px" padding="0 0 20px 0">
-            Conservez ces codes de secours hors ligne, imprimés ou dans un gestionnaire de mots de
-            passe : chacun ne sert qu’une fois, et Cadenway ne les affichera plus.
+            Keep these backup codes offline, printed or in a password manager: each one works only
+            once, and Cadenway won’t show them again.
           </mj-text>
           <mj-divider border-width="1px" border-color="#e4e4e7" padding="0 0 20px 0" />
           <mj-text padding="0 0 20px 0">
-            <strong>Ce n’était pas vous ?</strong> Quelqu’un a peut-être accès à votre compte. Si
-            vous êtes encore connecté, générez de nouveaux codes, changez votre mot de passe et
-            vérifiez vos sessions, puis prévenez l’administrateur de votre organisation.
+            <strong>Wasn’t this you?</strong> Someone may have access to your account. If you are
+            still signed in, generate new codes, change your password and check your sessions, then
+            let the administrator of your organization know.
           </mj-text>
           <mj-button
             href="{{securityUrl}}"
@@ -87,7 +85,7 @@
             color="#18181b"
             border="1px solid #e4e4e7"
           >
-            Gérer la vérification en deux étapes
+            Manage two-step verification
           </mj-button>
         </mj-column>
       </mj-section>

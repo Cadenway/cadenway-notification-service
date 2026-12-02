@@ -151,6 +151,7 @@ export class SendSecurityEmail {
         occurredAt: delivery.window.occurredAt,
         validityMinutes: delivery.window.minutes,
         timeZone: content.timeZone,
+        language: delivery.language,
         details: content.details,
       });
       if (input.signal?.aborted === true) {

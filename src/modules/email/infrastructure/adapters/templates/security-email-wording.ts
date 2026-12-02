@@ -1,14 +1,15 @@
 import type { SecurityEmailClient } from '../../../application/models/security-email/security-email-client.model.js';
 import type { SecurityEmailMessage } from '../../../application/models/security-email/security-email-message.model.js';
 import type { PasswordChangeMethod } from '../../../domain/value-objects/security-email/password-change-method.value-object.js';
+import type { EmailLocale } from './email-locale.js';
 
 /**
  * Type SecurityEmailContext
  *
  * @description
- * The values of a security template, worded in French as the "Compte et sécurité" e-mails of the
- * Emails artboard say them. Plain text: the HTML part escapes them, the subject and the text part
- * do not.
+ * The values of a security template, worded in the language of the e-mail: in French as the
+ * "Compte et sécurité" e-mails of the Emails artboard say them, or in English. Plain text: the
+ * HTML part escapes them, the subject and the text part do not.
  *
  * @type {Readonly<Record<string, string | number>>}
  */
@@ -36,31 +37,135 @@ const PARIS: string = 'Europe/Paris';
 const DAY_MS: number = 86_400_000;
 
 /**
- * Constant DEVICE_TYPES
+ * Interface DeviceTypeLabel
  *
  * @description
- * The device types of the contract, as a row names a device alone ("Mobile") and as it follows a
- * browser ("Firefox sur un mobile"). Any other type, `unknown` included, has no label. A map, so
- * that no key of `Object.prototype` reads as a type.
- *
- * @type {ReadonlyMap<string, { readonly alone: string; readonly after: string }>}
+ * How a row names a device type alone ("Mobile") and after a browser ("Firefox sur un mobile").
  */
-const DEVICE_TYPES: ReadonlyMap<string, { readonly alone: string; readonly after: string }> =
-  new Map<string, { readonly alone: string; readonly after: string }>([
-    ['desktop', { alone: 'Ordinateur', after: 'un ordinateur' }],
-    ['mobile', { alone: 'Mobile', after: 'un mobile' }],
-    ['tablet', { alone: 'Tablette', after: 'une tablette' }],
-  ]);
+interface DeviceTypeLabel {
+  // #region Properties
+  /**
+   * Property alone
+   *
+   * @description
+   * The device type when nothing else is known: "Computer", "Ordinateur".
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly alone: string;
+
+  /**
+   * Property after
+   *
+   * @description
+   * The device type after a browser: "a computer", "un ordinateur".
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly after: string;
+  // #endregion
+}
 
 /**
- * Constant UNKNOWN_IP_ADDRESS
+ * Interface SecurityWords
  *
  * @description
- * What the row "Adresse IP" says when the event holds no showable address.
- *
- * @type {string}
+ * The words of the values of a security template in one language.
  */
-const UNKNOWN_IP_ADDRESS: string = 'Adresse inconnue';
+interface SecurityWords {
+  // #region Properties
+  /**
+   * Property deviceTypes
+   *
+   * @description
+   * The device types of the contract. Any other type, `unknown` included, has no label. A map, so
+   * that no key of `Object.prototype` reads as a type.
+   *
+   * @type {ReadonlyMap<string, DeviceTypeLabel>}
+   * @readonly
+   */
+  readonly deviceTypes: ReadonlyMap<string, DeviceTypeLabel>;
+
+  /**
+   * Property on
+   *
+   * @description
+   * The word between a browser and its system: "on", "sur".
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly on: string;
+
+  /**
+   * Property unknownBrowser
+   *
+   * @description
+   * A browser identity-service could not read.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly unknownBrowser: string;
+
+  /**
+   * Property unknownDevice
+   *
+   * @description
+   * A device of which nothing is known.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly unknownDevice: string;
+
+  /**
+   * Property unknownIpAddress
+   *
+   * @description
+   * What the row of the IP address says when the event holds no showable address.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly unknownIpAddress: string;
+  // #endregion
+}
+
+/**
+ * Constant WORDS
+ *
+ * @description
+ * The words of the values of the security templates, by language.
+ *
+ * @type {Readonly<Record<EmailLocale, SecurityWords>>}
+ */
+const WORDS: Readonly<Record<EmailLocale, SecurityWords>> = {
+  en: {
+    deviceTypes: new Map<string, DeviceTypeLabel>([
+      ['desktop', { alone: 'Computer', after: 'a computer' }],
+      ['mobile', { alone: 'Phone', after: 'a phone' }],
+      ['tablet', { alone: 'Tablet', after: 'a tablet' }],
+    ]),
+    on: 'on',
+    unknownBrowser: 'Unknown browser',
+    unknownDevice: 'Unknown device',
+    unknownIpAddress: 'Unknown address',
+  },
+  fr: {
+    deviceTypes: new Map<string, DeviceTypeLabel>([
+      ['desktop', { alone: 'Ordinateur', after: 'un ordinateur' }],
+      ['mobile', { alone: 'Mobile', after: 'un mobile' }],
+      ['tablet', { alone: 'Tablette', after: 'une tablette' }],
+    ]),
+    on: 'sur',
+    unknownBrowser: 'Navigateur inconnu',
+    unknownDevice: 'Appareil inconnu',
+    unknownIpAddress: 'Adresse inconnue',
+  },
+};
 
 /**
  * Constant BACKUP_CODE_COUNT
@@ -78,7 +183,7 @@ const BACKUP_CODE_COUNT: number = 10;
  * Interface ZonedParts
  *
  * @description
- * The parts of an instant in a time zone, in French.
+ * The parts of an instant in a time zone, in the language of the e-mail.
  */
 interface ZonedParts {
   // #region Properties
@@ -86,7 +191,7 @@ interface ZonedParts {
    * Property day
    *
    * @description
-   * Day of the month, "1er" for the first: "9", "1er".
+   * Day of the month, "1er" for the first in French: "9", "1er".
    *
    * @type {string}
    * @readonly
@@ -97,7 +202,7 @@ interface ZonedParts {
    * Property month
    *
    * @description
-   * Name of the month: "novembre".
+   * Name of the month: "November", "novembre".
    *
    * @type {string}
    * @readonly
@@ -119,7 +224,7 @@ interface ZonedParts {
    * Property time
    *
    * @description
-   * Hours and minutes on 24 hours: "08:42".
+   * Hours and minutes: "8:42 AM" in English, "08:42" on 24 hours in French.
    *
    * @type {string}
    * @readonly
@@ -130,8 +235,8 @@ interface ZonedParts {
    * Property zone
    *
    * @description
-   * The time zone as the e-mail names it: "heure de Paris" for Paris, as the mockup, else the
-   * offset at that instant ("UTC−5", "UTC").
+   * The time zone as the e-mail names it: "Paris time" or "heure de Paris" for Paris, as the
+   * mockup, else the offset at that instant ("UTC−5", "UTC").
    *
    * @type {string}
    * @readonly
@@ -162,33 +267,45 @@ function canonicalZone(timeZone: string): string {
  * Function zonedParts
  *
  * @description
- * The parts of an instant in a time zone, Paris when the zone is unknown.
+ * The parts of an instant in a time zone, Paris when the zone is unknown, in the language of the
+ * e-mail.
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the event.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {ZonedParts} Its parts.
  */
-function zonedParts(instant: Date, timeZone: string): ZonedParts {
+function zonedParts(instant: Date, timeZone: string, locale: EmailLocale): ZonedParts {
   const zone: string = canonicalZone(timeZone);
-  const parts: readonly Intl.DateTimeFormatPart[] = new Intl.DateTimeFormat('fr-FR', {
-    timeZone: zone,
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZoneName: 'shortOffset',
-  }).formatToParts(instant);
+  const parts: readonly Intl.DateTimeFormatPart[] = new Intl.DateTimeFormat(
+    locale === 'fr' ? 'fr-FR' : 'en-US',
+    {
+      timeZone: zone,
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: locale === 'fr' ? '2-digit' : 'numeric',
+      minute: '2-digit',
+      hourCycle: locale === 'fr' ? 'h23' : 'h12',
+    },
+  ).formatToParts(instant);
   const part = (type: Intl.DateTimeFormatPartTypes): string =>
     parts.find((candidate) => candidate.type === type)?.value ?? '';
-  const offset: string = part('timeZoneName');
+  // The offset as French writes it in both languages, "UTC−5": English would write "GMT-5".
+  const offset: string =
+    new Intl.DateTimeFormat('fr-FR', { timeZone: zone, timeZoneName: 'shortOffset' })
+      .formatToParts(instant)
+      .find((candidate) => candidate.type === 'timeZoneName')?.value ?? '';
+  const paris: string = locale === 'fr' ? 'heure de Paris' : 'Paris time';
   return {
-    day: part('day') === '1' ? '1er' : part('day'),
+    day: locale === 'fr' && part('day') === '1' ? '1er' : part('day'),
     month: part('month'),
     year: part('year'),
-    time: `${part('hour')}:${part('minute')}`,
-    zone: zone === PARIS ? 'heure de Paris' : offset === 'UTC+0' ? 'UTC' : offset,
+    time:
+      locale === 'fr'
+        ? `${part('hour')}:${part('minute')}`
+        : `${part('hour')}:${part('minute')} ${part('dayPeriod')}`,
+    zone: zone === PARIS ? paris : offset === 'UTC+0' ? 'UTC' : offset,
   };
 }
 
@@ -196,77 +313,93 @@ function zonedParts(instant: Date, timeZone: string): ZonedParts {
  * Function dateTimeLabel
  *
  * @description
- * The row "Date" of a security e-mail: "9 novembre 2026 à 14:07 (heure de Paris)", in the time
- * zone of the account, with the zone named as the mockup does for Paris and by its offset
- * elsewhere ("9 novembre 2026 à 08:07 (UTC−5)").
+ * The row "Date" of a security e-mail, in the time zone of the account, with the zone named as the
+ * mockup does for Paris and by its offset elsewhere: "November 9, 2026 at 2:07 PM (Paris time)",
+ * "9 novembre 2026 à 14:07 (heure de Paris)", "9 novembre 2026 à 08:07 (UTC−5)".
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The date, time and zone.
  */
-export function dateTimeLabel(instant: Date, timeZone: string): string {
-  const parts: ZonedParts = zonedParts(instant, timeZone);
-  return `${parts.day} ${parts.month} ${parts.year} à ${parts.time} (${parts.zone})`;
+export function dateTimeLabel(instant: Date, timeZone: string, locale: EmailLocale): string {
+  const parts: ZonedParts = zonedParts(instant, timeZone, locale);
+  return locale === 'fr'
+    ? `${parts.day} ${parts.month} ${parts.year} à ${parts.time} (${parts.zone})`
+    : `${parts.month} ${parts.day}, ${parts.year} at ${parts.time} (${parts.zone})`;
 }
 
 /**
  * Function shortDateTimeLabel
  *
  * @description
- * The date of the preheader of "Nouvelle connexion": "9 novembre à 08:42", without the year.
+ * The date of the preheader of "Nouvelle connexion", without the year: "November 9 at 8:42 AM",
+ * "9 novembre à 08:42".
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The day, month and time.
  */
-export function shortDateTimeLabel(instant: Date, timeZone: string): string {
-  const parts: ZonedParts = zonedParts(instant, timeZone);
-  return `${parts.day} ${parts.month} à ${parts.time}`;
+export function shortDateTimeLabel(instant: Date, timeZone: string, locale: EmailLocale): string {
+  const parts: ZonedParts = zonedParts(instant, timeZone, locale);
+  return locale === 'fr'
+    ? `${parts.day} ${parts.month} à ${parts.time}`
+    : `${parts.month} ${parts.day} at ${parts.time}`;
 }
 
 /**
  * Function dayLabel
  *
  * @description
- * A day in the time zone of the account: "9 décembre 2026", "1er janvier 2027".
+ * A day in the time zone of the account: "December 9, 2026", "9 décembre 2026", "1er janvier 2027".
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The day, month and year.
  */
-export function dayLabel(instant: Date, timeZone: string): string {
-  const parts: ZonedParts = zonedParts(instant, timeZone);
-  return `${parts.day} ${parts.month} ${parts.year}`;
+export function dayLabel(instant: Date, timeZone: string, locale: EmailLocale): string {
+  const parts: ZonedParts = zonedParts(instant, timeZone, locale);
+  return locale === 'fr'
+    ? `${parts.day} ${parts.month} ${parts.year}`
+    : `${parts.month} ${parts.day}, ${parts.year}`;
 }
 
 /**
  * Function dayMonthLabel
  *
  * @description
- * A day without its year, as the heading of "Suppression du compte" says it: "9 décembre".
+ * A day without its year, as the heading of "Suppression du compte" says it: "December 9",
+ * "9 décembre".
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The day and month.
  */
-export function dayMonthLabel(instant: Date, timeZone: string): string {
-  const parts: ZonedParts = zonedParts(instant, timeZone);
-  return `${parts.day} ${parts.month}`;
+export function dayMonthLabel(instant: Date, timeZone: string, locale: EmailLocale): string {
+  const parts: ZonedParts = zonedParts(instant, timeZone, locale);
+  return locale === 'fr' ? `${parts.day} ${parts.month}` : `${parts.month} ${parts.day}`;
 }
 
 /**
  * Function delayLabel
  *
  * @description
- * How long until the deletion, in whole days and at least one: "30 jours", "1 jour".
+ * How long until the deletion, in whole days and at least one: "30 days", "1 day", "30 jours".
  *
  * @param {Date} from - When the deletion was scheduled.
  * @param {Date} to - When the account will be deleted.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The delay and its noun.
  */
-export function delayLabel(from: Date, to: Date): string {
+export function delayLabel(from: Date, to: Date, locale: EmailLocale): string {
   const days: number = Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY_MS));
-  return `${String(days)} ${days === 1 ? 'jour' : 'jours'}`;
+  if (locale === 'fr') {
+    return `${String(days)} ${days === 1 ? 'jour' : 'jours'}`;
+  }
+  return `${String(days)} ${days === 1 ? 'day' : 'days'}`;
 }
 
 /**
@@ -287,28 +420,28 @@ function operatingSystemOf(os: string, version: string | null): string {
  * Function deviceLabel
  *
  * @description
- * The row "Appareil": the browser on the operating system, as "Firefox sur Windows 11" in the
- * mockup, without the version of the browser the mockup does not show. When identity-service could
- * not read a part of the `User-Agent`, the row says what is known: "Firefox sur un mobile",
- * "Navigateur inconnu sur Windows", "Tablette", or "Appareil inconnu".
+ * The row of the device: the browser on the operating system, as "Firefox sur Windows 11" in the
+ * mockup ("Firefox on Windows 11" in English), without the version of the browser the mockup does
+ * not show. When identity-service could not read a part of the `User-Agent`, the row says what is
+ * known: "Firefox on a phone", "Unknown browser on Windows", "Tablet", or "Unknown device".
  *
  * @param {SecurityEmailClient} client - The browser of the event.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The device.
  */
-export function deviceLabel(client: SecurityEmailClient): string {
-  const type: { readonly alone: string; readonly after: string } | undefined = DEVICE_TYPES.get(
-    client.deviceType,
-  );
+export function deviceLabel(client: SecurityEmailClient, locale: EmailLocale): string {
+  const words: SecurityWords = WORDS[locale];
+  const type: DeviceTypeLabel | undefined = words.deviceTypes.get(client.deviceType);
   if (client.browser !== null && client.os !== null) {
-    return `${client.browser} sur ${operatingSystemOf(client.os, client.osVersion)}`;
+    return `${client.browser} ${words.on} ${operatingSystemOf(client.os, client.osVersion)}`;
   }
   if (client.browser !== null) {
-    return type === undefined ? client.browser : `${client.browser} sur ${type.after}`;
+    return type === undefined ? client.browser : `${client.browser} ${words.on} ${type.after}`;
   }
   if (client.os !== null) {
-    return `Navigateur inconnu sur ${operatingSystemOf(client.os, client.osVersion)}`;
+    return `${words.unknownBrowser} ${words.on} ${operatingSystemOf(client.os, client.osVersion)}`;
   }
-  return type?.alone ?? 'Appareil inconnu';
+  return type?.alone ?? words.unknownDevice;
 }
 
 /**
@@ -317,91 +450,113 @@ export function deviceLabel(client: SecurityEmailClient): string {
  * @description
  * The device of the subject of "Nouvelle connexion depuis Safari sur iPhone": the browser and the
  * operating system without versions, or empty when either is unknown, in which case the template
- * falls back on "Nouvelle connexion à votre compte Cadenway".
+ * falls back on a subject without device.
  *
  * @param {SecurityEmailClient} client - The browser of the event.
- * @returns {string} "Safari sur iOS", or empty.
+ * @param {EmailLocale} locale - Language of the e-mail.
+ * @returns {string} "Safari on iOS", "Safari sur iOS", or empty.
  */
-export function subjectDevice(client: SecurityEmailClient): string {
-  return client.browser !== null && client.os !== null ? `${client.browser} sur ${client.os}` : '';
+export function subjectDevice(client: SecurityEmailClient, locale: EmailLocale): string {
+  return client.browser !== null && client.os !== null
+    ? `${client.browser} ${WORDS[locale].on} ${client.os}`
+    : '';
 }
 
 /**
  * Function closedSessionsLabel
  *
  * @description
- * What the "Mot de passe modifié" e-mail says of the closed sessions, after "Par sécurité, ", from
- * what actually happened instead of the mockup's fixed "vos 3 autres sessions ont été fermées"
- * (decision 3 of the account security brief): a change keeps every session, a reset closes the
- * other sessions unless the person unticked "Fermer mes autres sessions". Empty when none was
- * closed, in which case the template says "Vos autres sessions restent ouvertes.", the wording of
- * the reset screen.
+ * What the "Mot de passe modifié" e-mail says of the closed sessions, after "For your security, "
+ * or "Par sécurité, ", from what actually happened instead of the mockup's fixed "vos 3 autres
+ * sessions ont été fermées" (decision 3 of the account security brief): a change keeps every
+ * session, a reset closes the other sessions unless the person unticked "Fermer mes autres
+ * sessions". Empty when none was closed, in which case the template says the other sessions stay
+ * open, the wording of the reset screen.
  *
  * @param {PasswordChangeMethod} method - How the password changed.
  * @param {number} closedSessionCount - Sessions the change closed.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The closed sessions, or empty.
  */
 export function closedSessionsLabel(
   method: PasswordChangeMethod,
   closedSessionCount: number,
+  locale: EmailLocale,
 ): string {
   if (method === 'change' || closedSessionCount < 1) {
     return '';
   }
+  if (locale === 'fr') {
+    return closedSessionCount === 1
+      ? 'votre autre session a été fermée'
+      : `vos ${String(closedSessionCount)} autres sessions ont été fermées`;
+  }
   return closedSessionCount === 1
-    ? 'votre autre session a été fermée'
-    : `vos ${String(closedSessionCount)} autres sessions ont été fermées`;
+    ? 'your other session was closed'
+    : `your ${String(closedSessionCount)} other sessions were closed`;
 }
 
 /**
  * Function generatedCodesLabel
  *
  * @description
- * The row "Codes de secours" of "Vérification en deux étapes activée": "10 codes générés", as the
- * mockup says it, from the backup codes the event counts; singular below two, as French counts.
+ * The row of the backup codes of "Vérification en deux étapes activée", from the backup codes the
+ * event counts: "10 codes generated", or "10 codes générés" as the mockup says it, singular below
+ * two in French as French counts, and for one in English.
  *
  * @param {number} count - Backup codes not used yet (`backupCodesRemaining`).
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The count and its words.
  */
-export function generatedCodesLabel(count: number): string {
-  return count < 2 ? `${String(count)} code généré` : `${String(count)} codes générés`;
+export function generatedCodesLabel(count: number, locale: EmailLocale): string {
+  if (locale === 'fr') {
+    return count < 2 ? `${String(count)} code généré` : `${String(count)} codes générés`;
+  }
+  return count === 1 ? '1 code generated' : `${String(count)} codes generated`;
 }
 
 /**
  * Function unusedCodesLabel
  *
  * @description
- * The row "Codes de secours" of the regenerated codes: "10 codes inutilisés sur 10", the wording
- * of the row "Codes de secours" of Compte › Sécurité et connexion ("7 codes inutilisés sur 10").
+ * The row of the backup codes of the regenerated codes, the wording of the row "Backup codes" of
+ * Account › Security and sign-in: "7 unused codes out of 10", "7 codes inutilisés sur 10".
  *
  * @param {number} count - Backup codes not used yet (`backupCodesRemaining`).
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {string} The count, its words and the total.
  */
-export function unusedCodesLabel(count: number): string {
-  const codes: string = count < 2 ? 'code inutilisé' : 'codes inutilisés';
-  return `${String(count)} ${codes} sur ${String(BACKUP_CODE_COUNT)}`;
+export function unusedCodesLabel(count: number, locale: EmailLocale): string {
+  if (locale === 'fr') {
+    const codes: string = count < 2 ? 'code inutilisé' : 'codes inutilisés';
+    return `${String(count)} ${codes} sur ${String(BACKUP_CODE_COUNT)}`;
+  }
+  const codes: string = count === 1 ? 'unused code' : 'unused codes';
+  return `${String(count)} ${codes} out of ${String(BACKUP_CODE_COUNT)}`;
 }
 
 /**
  * Function clientValues
  *
  * @description
- * The values of the rows "Appareil", "Adresse IP" and "Date".
+ * The values of the rows of the device, the IP address and the date.
  *
  * @param {SecurityEmailClient} client - The browser of the event.
  * @param {Date} occurredAt - When the fact happened.
  * @param {string} timeZone - Time zone of the account.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @returns {SecurityEmailContext} The three values.
  */
 function clientValues(
   client: SecurityEmailClient,
   occurredAt: Date,
   timeZone: string,
+  locale: EmailLocale,
 ): SecurityEmailContext {
   return {
-    deviceLabel: deviceLabel(client),
-    ipAddress: client.ipAddress ?? UNKNOWN_IP_ADDRESS,
-    dateLabel: dateTimeLabel(occurredAt, timeZone),
+    deviceLabel: deviceLabel(client, locale),
+    ipAddress: client.ipAddress ?? WORDS[locale].unknownIpAddress,
+    dateLabel: dateTimeLabel(occurredAt, timeZone, locale),
   };
 }
 
@@ -409,88 +564,92 @@ function clientValues(
  * Function securityEmailContext
  *
  * @description
- * Words a security message for its template. The links point to the web application: the reset
- * page with the token in the fragment (`/reset#token=…`, so that no server receives or logs it),
- * the forgotten-password page (`/forgot`), the sessions and the two-step verification
- * (`/account/security`, Compte › Sécurité et connexion) and the profile (`/account`), the paths of
- * the Emails artboard and of the contracts. The two-step e-mails link to `/account/security` only:
- * the backup codes are shown once, when they are generated, so no link promises to show them
- * again. An empty `securityKeyName` makes the key e-mails name no key.
+ * Words a security message for its template, in the language of the e-mail. The links point to
+ * the web application: the reset page with the token in the fragment (`/reset#token=…`, so that no
+ * server receives or logs it), the forgotten-password page (`/forgot`), the sessions and the
+ * two-step verification (`/account/security`, Compte › Sécurité et connexion) and the profile
+ * (`/account`), the paths of the Emails artboard and of the contracts. The two-step e-mails link
+ * to `/account/security` only: the backup codes are shown once, when they are generated, so no
+ * link promises to show them again. An empty `securityKeyName` makes the key e-mails name no key.
  *
  * @param {SecurityEmailMessage} message - What the e-mail says.
+ * @param {EmailLocale} locale - Language of the e-mail.
  * @param {string} webAppUrl - Origin of the web application, without a trailing slash.
  * @returns {SecurityEmailContext} The values of the template.
  */
 export function securityEmailContext(
   message: SecurityEmailMessage,
+  locale: EmailLocale,
   webAppUrl: string,
 ): SecurityEmailContext {
   const details: SecurityEmailMessage['details'] = message.details;
   const sessionsUrl: string = `${webAppUrl}/account/security`;
+  const rows = (client: SecurityEmailClient): SecurityEmailContext =>
+    clientValues(client, message.occurredAt, message.timeZone, locale);
   switch (details.template) {
     case 'password-reset':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
+        ...rows(details.client),
         recipientEmail: message.recipientEmail,
         resetUrl: `${webAppUrl}/reset#token=${encodeURIComponent(details.token.reveal())}`,
         validityMinutes: message.validityMinutes,
       };
     case 'password-changed':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
-        sessionsClosed: closedSessionsLabel(details.method, details.closedSessionCount),
+        ...rows(details.client),
+        sessionsClosed: closedSessionsLabel(details.method, details.closedSessionCount, locale),
         secureAccountUrl: `${webAppUrl}/forgot`,
       };
     case 'email-changed':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
+        ...rows(details.client),
         newEmail: details.newEmail,
         sessionsUrl,
       };
     case 'new-device':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
-        subjectDevice: subjectDevice(details.client),
-        shortDateLabel: shortDateTimeLabel(message.occurredAt, message.timeZone),
+        ...rows(details.client),
+        subjectDevice: subjectDevice(details.client, locale),
+        shortDateLabel: shortDateTimeLabel(message.occurredAt, message.timeZone, locale),
         sessionsUrl,
       };
-    case 'deletion-scheduled':
+    case 'deletion-scheduled': {
+      const deleteDayMonth: string = dayMonthLabel(details.deleteAt, message.timeZone, locale);
       return {
-        deleteDate: dayLabel(details.deleteAt, message.timeZone),
-        deleteDayMonth: dayMonthLabel(details.deleteAt, message.timeZone),
-        deleteDayMonthUpper: dayMonthLabel(details.deleteAt, message.timeZone).toLocaleUpperCase(
-          'fr-FR',
-        ),
-        delayLabel: delayLabel(message.occurredAt, details.deleteAt),
+        deleteDate: dayLabel(details.deleteAt, message.timeZone, locale),
+        deleteDayMonth,
+        deleteDayMonthUpper: deleteDayMonth.toLocaleUpperCase(locale === 'fr' ? 'fr-FR' : 'en-US'),
+        delayLabel: delayLabel(message.occurredAt, details.deleteAt, locale),
         cancelUrl: `${webAppUrl}/account`,
       };
+    }
     case 'deletion-cancelled':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
+        ...rows(details.client),
         sessionsUrl,
       };
     case 'two-step-enabled':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
-        backupCodesLabel: generatedCodesLabel(details.backupCodesRemaining),
+        ...rows(details.client),
+        backupCodesLabel: generatedCodesLabel(details.backupCodesRemaining, locale),
         securityUrl: sessionsUrl,
       };
     case 'backup-codes-regenerated':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
-        backupCodesLabel: unusedCodesLabel(details.backupCodesRemaining),
+        ...rows(details.client),
+        backupCodesLabel: unusedCodesLabel(details.backupCodesRemaining, locale),
         securityUrl: sessionsUrl,
       };
     case 'two-step-disabled':
     case 'authenticator-app-replaced':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
+        ...rows(details.client),
         securityUrl: sessionsUrl,
       };
     case 'security-key-added':
     case 'security-key-removed':
       return {
-        ...clientValues(details.client, message.occurredAt, message.timeZone),
+        ...rows(details.client),
         securityKeyName: details.securityKeyName ?? '',
         securityUrl: sessionsUrl,
       };

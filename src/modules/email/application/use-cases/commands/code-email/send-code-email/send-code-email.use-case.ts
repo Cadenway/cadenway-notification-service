@@ -152,6 +152,7 @@ export class SendCodeEmail {
         recipientName: content.recipientName,
         code: content.code,
         validityMinutes: delivery.validity.minutes,
+        language: delivery.language,
       });
       if (input.signal?.aborted === true) {
         throw new AttemptAbandonedError();

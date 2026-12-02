@@ -17,7 +17,10 @@ import { InvitationValidity } from '../src/modules/email/domain/value-objects/in
 import { ExpireInvitationEmails } from '../src/modules/email/application/use-cases/commands/invitation-email/expire-invitation-emails/expire-invitation-emails.use-case.js';
 import { INVITATION_EMAIL_DELIVERIES } from '../src/modules/email/composition/tokens/invitation-email/invitation-email-deliveries.token.js';
 import { INVITATION_EMAIL_QUEUE } from '../src/modules/email/composition/tokens/invitation-email/invitation-email-queue.token.js';
-import { frenchDate } from '../src/modules/email/infrastructure/adapters/templates/invitation-email-wording.js';
+import {
+  expiryDateLabel,
+  frenchDate,
+} from '../src/modules/email/infrastructure/adapters/templates/invitation-email-wording.js';
 
 // The invitation e-mail end to end, on the dependencies of compose.dev.yaml started as a throwaway
 // Compose project on free ports: PostgreSQL with the two roles of cadenway-ops, NATS with the
@@ -54,6 +57,7 @@ const invitees = {
   expired: 'ines.robert@exemple.fr',
   rolledBack: 'paul.girard@exemple.fr',
   swept: 'nina.leroy@exemple.fr',
+  english: 'sam.taylor@example.com',
 } as const;
 
 /** One week, in milliseconds: the validity of an invitation. */
@@ -544,6 +548,31 @@ describe('invitation e-mails', () => {
     expect(await deliveriesBy('event_id', expired.id)).toMatchObject([
       { status: 'skipped', skip_reason: 'expired', sent: false, pending: false },
     ]);
+  });
+
+  it('writes the invitation in English for an organization whose language is not French', async () => {
+    const english = invitationIssued(invitees.english, { role: 'admin', language: 'en' });
+
+    publishAsOrganization(english, english.id);
+
+    const [latest] = await waitForMessages(4);
+    expect(latest?.Subject).toBe('Hugo Durand invited you to join Atelier Nord');
+    const message = await mailpit<MailpitMessage>(`/api/v1/message/${latest?.ID ?? ''}`);
+    const text = message.Text.replace(/\r\n/gu, '\n');
+    const expiry = expiryDateLabel(new Date(english.expiresAt), 'en');
+    expect(message.To).toEqual([{ Name: '', Address: invitees.english }]);
+    expect(text).toContain('Atelier Nord · 18 members\n');
+    expect(text).toContain(
+      'Hugo Durand invited you to join the Atelier Nord organization on Cadenway, with the Administrator role.\n',
+    );
+    expect(text).toContain(
+      `The invitation expires on ${expiry}. Don’t know Hugo? Ignore this e-mail.\n`,
+    );
+    expect(message.HTML).toContain('lang="en"');
+    expect(message.HTML).toContain(
+      `Proposed role: Administrator. The invitation expires on ${expiry}.`,
+    );
+    await waitUntilSettled(english.invitationId);
   });
 
   it('leaves no delivery, content or job behind when the transaction that enqueued them rolls back', async () => {

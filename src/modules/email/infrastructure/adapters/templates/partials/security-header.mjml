@@ -7,7 +7,7 @@
     </mj-column>
     <mj-column width="50%">
       <mj-text align="right" color="#5f616a" font-size="12px" line-height="20px">
-        Sécurité · toujours envoyé
+        Security · always sent
       </mj-text>
     </mj-column>
   </mj-group>

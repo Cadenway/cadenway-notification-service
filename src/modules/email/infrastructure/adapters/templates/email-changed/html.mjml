@@ -1,10 +1,7 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
-    <mj-preview
-      >Vos e-mails partent désormais vers une autre adresse. Ce n’était pas vous ? Agissez
-      vite.</mj-preview
-    >
+    <mj-preview>Your e-mails now go to another address. Wasn’t this you? Act quickly.</mj-preview>
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
     <mj-wrapper padding="32px 20px">
@@ -17,18 +14,19 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Adresse e-mail modifiée
+            E-mail address changed
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            L’adresse e-mail de votre compte a été remplacée par <strong>{{ newEmail }}</strong> :
-            elle est vérifiée et reçoit désormais vos e-mails. Cette adresse-ci n’en recevra plus.
+            The e-mail address of your account was replaced with <strong>{{ newEmail }}</strong
+            >: it is verified and now receives your e-mails. This address will no longer receive
+            them.
           </mj-text>
           <mj-include path="../partials/client-rows.mjml" />
           <mj-divider border-width="1px" border-color="#e4e4e7" padding="0 0 20px 0" />
           <mj-text padding="0 0 20px 0">
-            <strong>Ce n’était pas vous ?</strong> Quelqu’un a peut-être accès à votre compte. Si
-            vous êtes encore connecté, vérifiez vos sessions et changez votre mot de passe, puis
-            prévenez l’administrateur de votre organisation.
+            <strong>Wasn’t this you?</strong> Someone may have access to your account. If you are
+            still signed in, check your sessions and change your password, then let the
+            administrator of your organization know.
           </mj-text>
           <mj-button
             href="{{sessionsUrl}}"
@@ -37,7 +35,7 @@
             color="#18181b"
             border="1px solid #e4e4e7"
           >
-            Vérifier mes sessions
+            Check my sessions
           </mj-button>
         </mj-column>
       </mj-section>

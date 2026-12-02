@@ -1,10 +1,7 @@
-<mjml lang="fr">
+<mjml lang="en">
   <mj-head>
     <mj-include path="../partials/head.mjml" />
-    <mj-preview
-      >{{ ipAddress }} · {{ shortDateLabel }}. Vérifiez vos sessions si ce n’était pas
-      vous.</mj-preview
-    >
+    <mj-preview>{{ shortDateLabel }}. Check your sessions if this wasn’t you.</mj-preview>
   </mj-head>
   <mj-body background-color="#f2f2f4" width="600px">
     <mj-wrapper padding="32px 20px">
@@ -17,18 +14,18 @@
       >
         <mj-column>
           <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
-            Nouvelle connexion détectée
+            New sign-in detected
           </mj-text>
           <mj-text padding="0 0 20px 0">
-            Votre compte vient d’être utilisé sur un appareil que nous ne connaissions pas.
+            Your account was just used on a device we didn’t recognize.
           </mj-text>
           <mj-include path="../partials/client-rows.mjml" />
           <mj-text padding="0 0 20px 0">
-            Si c’était vous, vous n’avez rien à faire. Sinon, fermez cette session et changez votre
-            mot de passe.
+            If this was you, there’s nothing to do. Otherwise, close this session and change your
+            password.
           </mj-text>
           <mj-button href="{{sessionsUrl}}" align="left" background-color="#7c3aed" color="#ffffff">
-            Vérifier mes sessions
+            Check my sessions
           </mj-button>
         </mj-column>
       </mj-section>
