@@ -68,7 +68,7 @@ invitation deliveries of an organization deleted for good, their pending content
 
 | Table                         | Holds                                                                                                                                                                                                                                                                                             | Organization scoping                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `code_email_deliveries`       | The send log: one row per `one-time-code.issued.v1` event (unique `event_id`), with the code, account and event ids, purpose, validity, status, `sent_at`                                                                                                                                         | None: an account has no organization. Policy forced: system transactions only                     |
+| `code_email_deliveries`       | The send log: one row per issued code event (unique `event_id`), with the code, account and event ids, purpose, validity, status, `sent_at`                                                                                                                                                       | None: an account has no organization. Policy forced: system transactions only                     |
 | `pending_code_emails`         | The code, the address and the cleaned name of a `queued` delivery, deleted when it is settled                                                                                                                                                                                                     | None. Policy forced: system transactions only                                                     |
 | `invitation_email_deliveries` | The send log: one row per `invitation.issued.v1` event (unique `(organization_id, event_id)`), with the event and invitation ids, version, proposed role, language, validity, status, `sent_at`                                                                                                   | `organization_id` of the event, first in its tenant index; organization policy of the kit, forced |
 | `pending_invitation_emails`   | The invited address, the cleaned names of the inviter and of the organization and the member count of a `queued` delivery, deleted when it is settled                                                                                                                                             | `organization_id` of its delivery; organization policy of the kit, forced                         |
@@ -81,7 +81,8 @@ Created by `migrations/0001_code_email_deliveries.sql`,
 `migrations/0004_two_step_security_emails.sql` admits the two-step templates, the reason
 `change-not-supported` and a delivery without template;
 `migrations/0018_sign_in_provider_security_emails.sql` admits the two templates of the sign-in
-providers. The jobs live in the `pgboss` schema of
+providers. `migrations/0019_reauthentication_code_email.sql` admits identity confirmation codes.
+The jobs live in the `pgboss` schema of
 `@cadenway/nest-jobs`, provisioned by `src/migrate.ts`.
 
 ## API
@@ -94,17 +95,18 @@ None.
 
 ## Events consumed
 
-| Event                                   | Stream, consumer                                                                 | Effect                                                                                                                                                                                                                                                                                                                                                    |
-| --------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `one-time-code.issued.v1`               | `EVENTS_RESTRICTED`, `notification-service__request-code-email`, `new`           | `RequestCodeEmail`: records the delivery; for a code still valid, keeps its content and enqueues one job of `email.send-code`, with the template of its purpose (`email-change` goes to the new address); an expired code is recorded `skipped` and nothing is sent                                                                                       |
-| `invitation.issued.v1`                  | `EVENTS`, `notification-service__request-invitation-email`, `new`                | `RequestInvitationEmail`: records the delivery in the organization of the event; for the latest version of a valid invitation, keeps its content, skips the older versions still waiting (`superseded`) and enqueues one job of `email.send-invitation`; an expired or older version is recorded `skipped`                                                |
-| `password-reset-link.issued.v1`         | `EVENTS_RESTRICTED`, `notification-service__request-password-reset-email`, `new` | `RequestSecurityEmail` (`password-reset`): records the delivery; for a link still valid, keeps its content and token and enqueues one job of `email.send-security`; an expired link is recorded `skipped`                                                                                                                                                 |
-| `user.password-changed.v1`              | `EVENTS`, `notification-service__request-password-changed-email`, `new`          | `RequestSecurityEmail` (`password-changed`): records the delivery and, within a day of the event, keeps its content and enqueues one job of `email.send-security`                                                                                                                                                                                         |
-| `user.email-changed.v1`                 | `EVENTS`, `notification-service__request-email-changed-email`, `new`             | `RequestSecurityEmail` (`email-changed`): the same, to `previousEmail`                                                                                                                                                                                                                                                                                    |
-| `session.opened-on-new-device.v1`       | `EVENTS`, `notification-service__request-new-device-email`, `new`                | `RequestSecurityEmail` (`new-device`): the same                                                                                                                                                                                                                                                                                                           |
-| `user.deletion-scheduled.v1`            | `EVENTS`, `notification-service__request-deletion-scheduled-email`, `new`        | `RequestSecurityEmail` (`deletion-scheduled`): the same                                                                                                                                                                                                                                                                                                   |
-| `user.deletion-cancelled.v1`            | `EVENTS`, `notification-service__request-deletion-cancelled-email`, `new`        | `RequestSecurityEmail` (`deletion-cancelled`): the same                                                                                                                                                                                                                                                                                                   |
-| `user.two-step-verification-changed.v1` | `EVENTS`, `notification-service__request-two-step-email`, `new`                  | `RequestSecurityEmail` (the template of `change`: `two-step-enabled`, `two-step-disabled`, `authenticator-app-replaced`, `backup-codes-regenerated`, `security-key-added`, `security-key-removed`): the same; a `change` this version does not know is recorded `skipped` (`change-not-supported`), without template, content or job, and nothing is sent |
+| Event                                   | Stream, consumer                                                                        | Effect                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `one-time-code.issued.v1`               | `EVENTS_RESTRICTED`, `notification-service__request-code-email`, `new`                  | `RequestCodeEmail`: records the delivery; for a code still valid, keeps its content and enqueues one job of `email.send-code`, with the template of its purpose (`email-change` goes to the new address); an expired code is recorded `skipped` and nothing is sent                                                                                       |
+| `reauthentication-code.issued.v1`       | `EVENTS_RESTRICTED`, `notification-service__request-reauthentication-code-email`, `new` | `RequestCodeEmail`: records the delivery. If the code is still valid, queues `email.send-reauthentication-code` to the verified address in the event. An expired code is recorded `skipped`.                                                                                                                                                              |
+| `invitation.issued.v1`                  | `EVENTS`, `notification-service__request-invitation-email`, `new`                       | `RequestInvitationEmail`: records the delivery in the organization of the event; for the latest version of a valid invitation, keeps its content, skips the older versions still waiting (`superseded`) and enqueues one job of `email.send-invitation`; an expired or older version is recorded `skipped`                                                |
+| `password-reset-link.issued.v1`         | `EVENTS_RESTRICTED`, `notification-service__request-password-reset-email`, `new`        | `RequestSecurityEmail` (`password-reset`): records the delivery; for a link still valid, keeps its content and token and enqueues one job of `email.send-security`; an expired link is recorded `skipped`                                                                                                                                                 |
+| `user.password-changed.v1`              | `EVENTS`, `notification-service__request-password-changed-email`, `new`                 | `RequestSecurityEmail` (`password-changed`): records the delivery and, within a day of the event, keeps its content and enqueues one job of `email.send-security`                                                                                                                                                                                         |
+| `user.email-changed.v1`                 | `EVENTS`, `notification-service__request-email-changed-email`, `new`                    | `RequestSecurityEmail` (`email-changed`): the same, to `previousEmail`                                                                                                                                                                                                                                                                                    |
+| `session.opened-on-new-device.v1`       | `EVENTS`, `notification-service__request-new-device-email`, `new`                       | `RequestSecurityEmail` (`new-device`): the same                                                                                                                                                                                                                                                                                                           |
+| `user.deletion-scheduled.v1`            | `EVENTS`, `notification-service__request-deletion-scheduled-email`, `new`               | `RequestSecurityEmail` (`deletion-scheduled`): the same                                                                                                                                                                                                                                                                                                   |
+| `user.deletion-cancelled.v1`            | `EVENTS`, `notification-service__request-deletion-cancelled-email`, `new`               | `RequestSecurityEmail` (`deletion-cancelled`): the same                                                                                                                                                                                                                                                                                                   |
+| `user.two-step-verification-changed.v1` | `EVENTS`, `notification-service__request-two-step-email`, `new`                         | `RequestSecurityEmail` (the template of `change`: `two-step-enabled`, `two-step-disabled`, `authenticator-app-replaced`, `backup-codes-regenerated`, `security-key-added`, `security-key-removed`): the same; a `change` this version does not know is recorded `skipped` (`change-not-supported`), without template, content or job, and nothing is sent |
 
 With `SIGN_IN_PROVIDER_EMAILS_ENABLED` (default `false`), on `EVENTS`, from new messages:
 
@@ -143,15 +145,18 @@ failed and does not replay the e-mail.
 `deliverPolicy: 'new'` on each: a new consumer does not replay the seven days its stream keeps,
 which would send old security e-mails again.
 
-`one-time-code.issued.v1` is restricted: it is listed in `restrictedEvents`
-(`RESTRICTED_EVENT_NAMES` of `@cadenway/contracts/events/identity-service`), published by
-identity-service on `restricted.one-time-code.issued.v1`, and this service is the only NATS user
-allowed to read its stream. The kit validates it with `eventSchemas` and deduplicates it with the
-PostgreSQL deduplicator. A dead letter of this consumer, in `EVENTS_DLQ`, keeps its headers only:
+`one-time-code.issued.v1` and `reauthentication-code.issued.v1` are listed in `restrictedEvents`
+(`RESTRICTED_EVENT_NAMES` of `@cadenway/contracts/events/identity-service`). Identity publishes
+them on their `restricted.` subjects and Notification alone can read them. The kit validates them
+with `eventSchemas` and deduplicates them with the
+PostgreSQL deduplicator. A dead letter from either consumer keeps only its headers in `EVENTS_DLQ`:
 the operator reads which event failed (`Nats-Msg-Id`, the event id) and lets the user ask for a
 new code; a code is never replayed, it expires within minutes. An event whose `expiresAt` does not
 come after its `occurredAt`, or that carries an organization, breaks the contract and ends there
 too.
+
+Deploy the broker grants and this consumer before Identity starts issuing confirmation codes.
+Its new durable starts at new messages. Subsequent restarts resume from the durable position.
 
 `invitation.issued.v1` is not restricted: organization-service publishes it on
 `evt.invitation.issued.v1`, since the invitation id of the link is not a capability (only the
@@ -246,8 +251,8 @@ transaction, under the lock that orders it with the tombstone.
 
 ## Transactions
 
-- The handler of `one-time-code.issued.v1` runs in the system transaction of the deduplicator (the
-  event has no organization); `RequestCodeEmail` joins it through `CodeEmailUnitOfWork`, so the
+- The code email handlers run in the system transaction of the deduplicator (the events have no
+  organization); `RequestCodeEmail` joins it through `CodeEmailUnitOfWork`, so the
   processed id, the delivery, its content and its job commit together, or the event is redelivered.
 - The handler of `invitation.issued.v1` runs in the tenant transaction of the deduplicator;
   `RequestInvitationEmail` joins it through `InvitationEmailUnitOfWork`, so the processed id, the
@@ -268,6 +273,9 @@ transaction, under the lock that orders it with the tombstone.
   attempt (`signal`), then mark the delivery `sent` and delete its content in a transaction of
   their unit of work. Delivery is at least once: a crash between the SMTP answer and the mark sends
   the e-mail again, with the same `Message-ID`.
+- Identity confirmation codes use `email.send-reauthentication-code` so previous worker versions
+  only take jobs whose templates they support. This queue uses the same worker logic and retries
+  as `email.send-code`. On rollback, expired deliveries still settle through `email.expire-codes`.
 - `email.send-code`, `email.send-security` and `email.send-sign-in-provider`: five attempts, from
   10 seconds apart up to 2
   minutes, 120 seconds each; `email.send-invitation`: five attempts, from 30 seconds apart, within

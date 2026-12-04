@@ -141,7 +141,7 @@ export class RequestCodeEmail {
       if (skipReason !== null) {
         return { outcome: 'skipped', deliveryId, reason: skipReason };
       }
-      await this.queue.enqueue(deliveryId);
+      await this.queue.enqueue(deliveryId, input.purpose);
       return { outcome: 'queued', deliveryId };
     });
   }

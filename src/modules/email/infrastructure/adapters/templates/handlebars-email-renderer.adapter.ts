@@ -156,6 +156,7 @@ const TRANSLATED_TEMPLATES: readonly TranslatedTemplate[] = [
   'email-verification',
   'sign-in',
   'email-change',
+  'reauthentication',
   'invitation',
   'password-reset',
   'password-changed',

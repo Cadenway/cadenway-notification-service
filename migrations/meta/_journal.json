@@ -134,6 +134,13 @@
       "when": 1796241636970,
       "tag": "0018_sign_in_provider_security_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796412385670,
+      "tag": "0019_reauthentication_code_email",
+      "breakpoints": true
     }
   ]
 }

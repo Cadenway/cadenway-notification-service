@@ -5,6 +5,7 @@ import { SendCodeEmail } from '../../../../application/use-cases/commands/code-e
 import {
   SEND_CODE_EMAIL_QUEUE,
   SEND_CODE_EMAIL_MAX_ATTEMPTS,
+  SEND_REAUTHENTICATION_CODE_EMAIL_QUEUE,
 } from '../../../../../../config/job-queues.js';
 
 /**
@@ -20,4 +21,17 @@ export const sendCodeEmailHandlerProvider: FactoryProvider<SendCodeEmailHandler>
   inject: [JobsService, SendCodeEmail],
   useFactory: (jobs: JobsService, useCase: SendCodeEmail): SendCodeEmailHandler =>
     new SendCodeEmailHandler(jobs, useCase, SEND_CODE_EMAIL_QUEUE, SEND_CODE_EMAIL_MAX_ATTEMPTS),
+};
+
+/** Processes identity confirmation e-mails on a separate queue during rolling deployments. */
+export const sendReauthenticationCodeEmailHandlerProvider: FactoryProvider<SendCodeEmailHandler> = {
+  provide: Symbol('SendReauthenticationCodeEmailHandler'),
+  inject: [JobsService, SendCodeEmail],
+  useFactory: (jobs: JobsService, useCase: SendCodeEmail): SendCodeEmailHandler =>
+    new SendCodeEmailHandler(
+      jobs,
+      useCase,
+      SEND_REAUTHENTICATION_CODE_EMAIL_QUEUE,
+      SEND_CODE_EMAIL_MAX_ATTEMPTS,
+    ),
 };
