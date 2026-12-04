@@ -10,7 +10,7 @@ import type { SendCodeEmailOutput } from '../../../../application/use-cases/comm
  * Constant jobPayloadSchema
  *
  * @description
- * Payload of a job of `email.send-code`, as `JobsCodeEmailQueue` enqueues it: the id of the
+ * Payload of a code e-mail job, as `JobsCodeEmailQueue` enqueues it: the id of the
  * delivery only. The stored payload comes back after a JSON round trip, so it is read again.
  *
  * @type {z.ZodType<{ readonly deliveryId: string }>}
@@ -23,10 +23,10 @@ const jobPayloadSchema: z.ZodType<{ readonly deliveryId: string }> = z.object({
  * Class SendCodeEmailHandler
  *
  * @description
- * Works the jobs of `email.send-code`, one per code e-mail, and hands each attempt to
+ * Works the jobs of its assigned queue, one per code e-mail, and hands each attempt to
  * `SendCodeEmail`. pg-boss retries a failed attempt with backoff, five attempts in all
  * (`src/config/job-queues.ts`); the last one that fails marks the delivery `failed`, and the job
- * moves to `email.send-code.dead-letter`, which the dead-letter watch of the kit counts in an
+ * moves to its dead-letter queue, which the dead-letter watch of the kit counts in an
  * error line. The job carries the id of the delivery only. The signal of the attempt reaches the
  * use case, which does not hand the e-mail to the SMTP server once pg-boss gave up on the attempt.
  *

@@ -1,0 +1,54 @@
+<mjml lang="en">
+  <mj-head>
+    <mj-include path="../partials/head.mjml" />
+    <mj-preview>Use this code to confirm your identity in Cadenway.</mj-preview>
+  </mj-head>
+  <mj-body background-color="#f2f2f4" width="600px">
+    <mj-wrapper padding="32px 20px">
+      <mj-include path="../partials/security-header.mjml" />
+      <mj-section
+        background-color="#ffffff"
+        border="1px solid #e4e4e7"
+        border-radius="12px"
+        padding="32px"
+      >
+        <mj-column>
+          <mj-text font-size="20px" line-height="28px" font-weight="600" padding="0 0 20px 0">
+            Confirm your identity
+          </mj-text>
+          <mj-text padding="0 0 20px 0">
+            Enter this code in the Cadenway dialog where you requested it to continue.
+          </mj-text>
+          <mj-text
+            css-class="code"
+            container-background-color="#f6f6f8"
+            align="center"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="30px"
+            line-height="40px"
+            font-weight="600"
+            letter-spacing="0.3em"
+            padding="20px 16px 4px 16px"
+          >
+            {{ code }}
+          </mj-text>
+          <mj-text
+            container-background-color="#f6f6f8"
+            align="center"
+            color="#5f616a"
+            font-size="12px"
+            line-height="16px"
+            padding="0 16px 20px 16px"
+          >
+            Valid for {{ validityMinutes }} minutes, single use
+          </mj-text>
+          <mj-text color="#5f616a" font-size="12px" line-height="20px" padding="20px 0 0 0">
+            <strong style="color: #18181b">Didn’t ask for this?</strong> Ignore this e-mail and
+            don’t share this code with anyone, not even support.
+          </mj-text>
+        </mj-column>
+      </mj-section>
+      <mj-include path="../partials/security-footer.mjml" />
+    </mj-wrapper>
+  </mj-body>
+</mjml>

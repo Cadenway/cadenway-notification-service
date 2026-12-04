@@ -114,6 +114,7 @@ describe('decideCodeEmail', () => {
     ['email-verification', 'email-verification'],
     ['sign-in', 'sign-in'],
     ['email-change', 'email-change'],
+    ['reauthentication', 'reauthentication'],
   ])('gives %s the template %s', (purpose, template) => {
     expect(codeEmailTemplateFor(purpose)).toBe(template);
   });

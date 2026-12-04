@@ -1,4 +1,8 @@
-import { eventSchemas } from '@cadenway/contracts/events/identity-service';
+import {
+  eventSchemas,
+  ONE_TIME_CODE_ISSUED_V1,
+  REAUTHENTICATION_CODE_ISSUED_V1,
+} from '@cadenway/contracts/events/identity-service';
 import type { OneTimeCodeIssuedV1 } from '@cadenway/contracts/events/identity-service';
 import type { EventConsumers, EventContext, EventSubscription } from '@cadenway/nest-messaging';
 import { Logger } from '@nestjs/common';
@@ -16,14 +20,14 @@ import { HandlebarsEmailRenderer } from '../../../../infrastructure/adapters/tem
 import { OneTimeCodeIssuedHandler } from './one-time-code-issued.handler.js';
 
 /**
- * Type IdentitySubscription
+ * Type CodeEmailSubscription
  *
  * @description
- * The subscription the handler registers, as the kit receives it.
- *
- * @type {EventSubscription<typeof eventSchemas, 'one-time-code.issued.v1'>}
+ * The restricted subscriptions the handler registers, as the kit receives them.
  */
-type IdentitySubscription = EventSubscription<typeof eventSchemas, 'one-time-code.issued.v1'>;
+type CodeEmailSubscription =
+  | EventSubscription<typeof eventSchemas, typeof ONE_TIME_CODE_ISSUED_V1>
+  | EventSubscription<typeof eventSchemas, typeof REAUTHENTICATION_CODE_ISSUED_V1>;
 
 /**
  * Constant context
@@ -75,7 +79,7 @@ describe('OneTimeCodeIssuedHandler', () => {
   let sender: RecordingEmailSender;
   let clock: FixedClock;
   let sendCodeEmail: SendCodeEmail;
-  let subscription: IdentitySubscription | undefined;
+  let subscriptions: CodeEmailSubscription[];
 
   /**
    * Function deliver
@@ -87,6 +91,12 @@ describe('OneTimeCodeIssuedHandler', () => {
    * @returns {Promise<void>} Settles once the handler did.
    */
   async function deliver(payload: OneTimeCodeIssuedV1): Promise<void> {
+    const subscription = subscriptions.find(
+      (
+        registered,
+      ): registered is EventSubscription<typeof eventSchemas, typeof ONE_TIME_CODE_ISSUED_V1> =>
+        registered.event === ONE_TIME_CODE_ISSUED_V1,
+    );
     if (subscription === undefined) {
       throw new Error('The handler did not subscribe.');
     }
@@ -129,10 +139,10 @@ describe('OneTimeCodeIssuedHandler', () => {
       sender,
       clock,
     );
-    subscription = undefined;
+    subscriptions = [];
     const consumers: Pick<EventConsumers, 'subscribe'> = {
       subscribe: (registered: unknown): Promise<void> => {
-        subscription = registered as IdentitySubscription;
+        subscriptions.push(registered as CodeEmailSubscription);
         return Promise.resolve();
       },
     };
@@ -143,13 +153,20 @@ describe('OneTimeCodeIssuedHandler', () => {
     await handler.onApplicationBootstrap();
   });
 
-  it('subscribes to the restricted event with the schemas of the contract, from new messages on', () => {
-    expect(subscription).toMatchObject({
-      handler: 'request-code-email',
-      event: 'one-time-code.issued.v1',
-      deliverPolicy: 'new',
-    });
-    expect(subscription?.schemas).toBe(eventSchemas);
+  it('subscribes to both restricted events from new messages on', () => {
+    expect(subscriptions).toMatchObject([
+      {
+        handler: 'request-code-email',
+        event: ONE_TIME_CODE_ISSUED_V1,
+        deliverPolicy: 'new',
+      },
+      {
+        handler: 'request-reauthentication-code-email',
+        event: REAUTHENTICATION_CODE_ISSUED_V1,
+        deliverPolicy: 'new',
+      },
+    ]);
+    for (const subscription of subscriptions) expect(subscription.schemas).toBe(eventSchemas);
   });
 
   it('sends the "Confirmation de l’adresse" e-mail with the code for a sign-up code', async () => {

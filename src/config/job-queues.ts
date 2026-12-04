@@ -24,6 +24,9 @@ export const RECOVER_SITE_CONTACT_CRON = '*/15 * * * *';
  */
 export const SEND_CODE_EMAIL_QUEUE: string = 'email.send-code';
 
+/** Keeps reauthentication deliveries on a worker that knows their template during rollouts. */
+export const SEND_REAUTHENTICATION_CODE_EMAIL_QUEUE = 'email.send-reauthentication-code';
+
 /**
  * Constant SEND_CODE_EMAIL_MAX_ATTEMPTS
  *
@@ -340,17 +343,19 @@ export const jobQueues: readonly JobQueueDeclaration[] = [
     deleteAfterSeconds: 3_600,
     deadLetterRetentionSeconds: 86_400,
   },
-  {
-    name: SEND_CODE_EMAIL_QUEUE,
-    retryLimit: SEND_CODE_EMAIL_MAX_ATTEMPTS - 1,
-    retryDelaySeconds: 10,
-    retryBackoff: true,
-    retryDelayMaxSeconds: 120,
-    expireInSeconds: 120,
-    retentionSeconds: 900,
-    deleteAfterSeconds: 3_600,
-    deadLetterRetentionSeconds: 86_400,
-  },
+  ...[SEND_CODE_EMAIL_QUEUE, SEND_REAUTHENTICATION_CODE_EMAIL_QUEUE].map(
+    (name): JobQueueDeclaration => ({
+      name,
+      retryLimit: SEND_CODE_EMAIL_MAX_ATTEMPTS - 1,
+      retryDelaySeconds: 10,
+      retryBackoff: true,
+      retryDelayMaxSeconds: 120,
+      expireInSeconds: 120,
+      retentionSeconds: 900,
+      deleteAfterSeconds: 3_600,
+      deadLetterRetentionSeconds: 86_400,
+    }),
+  ),
   {
     name: EXPIRE_CODE_EMAILS_QUEUE,
     retryLimit: 2,

@@ -22,7 +22,12 @@ import { OneTimeCode } from '../../../../../domain/value-objects/code-email/one-
  *
  * @type {readonly CodeEmailPurpose[]}
  */
-const PURPOSES: readonly CodeEmailPurpose[] = ['email-verification', 'sign-in', 'email-change'];
+const PURPOSES: readonly CodeEmailPurpose[] = [
+  'email-verification',
+  'sign-in',
+  'email-change',
+  'reauthentication',
+];
 
 /**
  * Constant STATUSES

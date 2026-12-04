@@ -7,9 +7,8 @@ import type { CodeEmailDecision } from './code-email-decision.policy.js';
  * Function codeEmailTemplateFor
  *
  * @description
- * The template of a purpose: each purpose of `one-time-code.issued.v1` has its own, named after
- * it. `email-change` sends the code that confirms a new address, valid 15 minutes, to that new
- * address (`POST /v1/me/email-change` of the public auth contract).
+ * The template of a purpose, named after it. An address-change code confirms the new address.
+ * A reauthentication code confirms the identity of a signed-in person.
  *
  * @param {CodeEmailPurpose} purpose - Purpose of the code.
  * @returns {CodeEmailTemplate} The template.
@@ -22,6 +21,8 @@ export function codeEmailTemplateFor(purpose: CodeEmailPurpose): CodeEmailTempla
       return 'sign-in';
     case 'email-change':
       return 'email-change';
+    case 'reauthentication':
+      return 'reauthentication';
   }
 }
 
@@ -31,8 +32,7 @@ export function codeEmailTemplateFor(purpose: CodeEmailPurpose): CodeEmailTempla
  * @description
  * Decides whether the e-mail of an issued code leaves. A security e-mail is always sent: no
  * preference, Do not disturb or digest applies (cw-notification-domain). It is skipped only when
- * its code already expired: the contract of `one-time-code.issued.v1` says a consumer does not
- * send a code whose `expiresAt` has passed.
+ * its code already expired, as the issuing event contracts require.
  *
  * @param {CodeEmailPurpose} purpose - Purpose of the code.
  * @param {CodeValidity} validity - When the code was issued and stops working.

@@ -2,8 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { eventSchemas } from '@cadenway/contracts/events/identity-service';
-import type { OneTimeCodeIssuedV1 } from '@cadenway/contracts/events/identity-service';
+import {
+  eventSchemas,
+  ONE_TIME_CODE_ISSUED_V1,
+  REAUTHENTICATION_CODE_ISSUED_V1,
+} from '@cadenway/contracts/events/identity-service';
+import type {
+  OneTimeCodeIssuedV1,
+  ReauthenticationCodeIssuedV1,
+} from '@cadenway/contracts/events/identity-service';
 import {
   createApplication,
   InternalTokenSigner,
@@ -40,6 +47,9 @@ const project = `cadenway-notification-service-email-test-${String(process.pid)}
 /** Durable consumer of the handler, as the kit names it. */
 const consumer = 'notification-service__request-code-email';
 
+/** Durable consumer of the restricted identity confirmation code event. */
+const reauthenticationConsumer = 'notification-service__request-reauthentication-code-email';
+
 /** The NATS user of identity-service, the publisher of the restricted events. */
 const identity = { NATS_USER: 'identity', NATS_PASSWORD: 'identity' } as const;
 
@@ -60,6 +70,7 @@ const codes = {
   expired: '615320',
   emailChange: '208457',
   english: '904216',
+  reauthentication: '903086',
   rolledBack: '530218',
   swept: '530219',
 } as const;
@@ -198,13 +209,16 @@ function codeIssued(
 }
 
 /**
- * Publishes a restricted event as identity-service does: as the `identity` user, on
- * `restricted.one-time-code.issued.v1`, into `EVENTS_RESTRICTED`.
+ * Publishes an issued code as identity-service does, with the identity user's restricted subject.
  *
  * @param event - The payload.
  * @param messageId - `Nats-Msg-Id`; the event id unless a redelivery is simulated.
  */
-function publishAsIdentity(event: OneTimeCodeIssuedV1, messageId: string): void {
+function publishAsIdentity(
+  event: OneTimeCodeIssuedV1 | ReauthenticationCodeIssuedV1,
+  messageId: string,
+): void {
+  const eventName = 'purpose' in event ? ONE_TIME_CODE_ISSUED_V1 : REAUTHENTICATION_CODE_ISSUED_V1;
   nats(
     identity,
     '--inbox-prefix',
@@ -214,8 +228,8 @@ function publishAsIdentity(event: OneTimeCodeIssuedV1, messageId: string): void 
     '--header',
     `Nats-Msg-Id:${messageId}`,
     '--header',
-    'Cadenway-Event-Name:one-time-code.issued.v1',
-    'restricted.one-time-code.issued.v1',
+    `Cadenway-Event-Name:${eventName}`,
+    `restricted.${eventName}`,
     JSON.stringify(event),
   );
 }
@@ -223,11 +237,11 @@ function publishAsIdentity(event: OneTimeCodeIssuedV1, messageId: string): void 
 /**
  * Waits until the consumer of the handler has acknowledged every message of its stream.
  */
-async function waitUntilHandled(): Promise<void> {
+async function waitUntilHandled(durable: string = consumer): Promise<void> {
   await vi.waitFor(
     () => {
       const info = JSON.parse(
-        nats(null, 'consumer', 'info', 'EVENTS_RESTRICTED', consumer, '--json'),
+        nats(null, 'consumer', 'info', 'EVENTS_RESTRICTED', durable, '--json'),
       ) as { readonly num_pending: number; readonly num_ack_pending: number };
       expect({ pending: info.num_pending, acknowledging: info.num_ack_pending }).toEqual({
         pending: 0,
@@ -372,6 +386,7 @@ describe('code e-mails', () => {
     await vi.waitFor(
       async () => {
         const deliveries = await deliveriesOf(eventId);
+        expect(deliveries).toHaveLength(1);
         expect(deliveries.map((delivery) => delivery.status)).not.toContain('queued');
       },
       { timeout: 30_000, interval: 250 },
@@ -569,6 +584,61 @@ describe('code e-mails', () => {
     await waitUntilSettled(signIn.id);
   });
 
+  it('sends an identity confirmation code to the verified address on its own queue', async () => {
+    const issuedAt = new Date();
+    const issued = eventSchemas[REAUTHENTICATION_CODE_ISSUED_V1].parse({
+      id: randomUUID(),
+      occurredAt: issuedAt.toISOString(),
+      organizationId: null,
+      actor: { type: 'user', id: camilleMartin.id },
+      version: 1,
+      codeId: randomUUID(),
+      userId: camilleMartin.id,
+      code: codes.reauthentication,
+      expiresAt: new Date(issuedAt.getTime() + 10 * 60_000).toISOString(),
+      recipient: { email: camilleMartin.email, name: camilleMartin.name },
+      language: 'fr',
+    });
+    publishAsIdentity(issued, issued.id);
+    publishAsIdentity(issued, randomUUID());
+    await waitUntilHandled(reauthenticationConsumer);
+    await waitUntilSettled(issued.id);
+
+    const deliveries = await deliveriesOf(issued.id);
+    expect(deliveries).toMatchObject([
+      { status: 'sent', skip_reason: null, sent: true, pending: false },
+    ]);
+    const delivery = deliveries[0];
+    if (delivery === undefined) throw new Error('The identity confirmation delivery is missing.');
+
+    const stored = await service()
+      .get(SystemTransactionRunner)
+      .run(({ client }) =>
+        client.query("select name from pgboss.job where data->'payload'->>'deliveryId' = $1", [
+          delivery.id,
+        ]),
+      );
+    expect(stored.rows).toEqual([{ name: 'email.send-reauthentication-code' }]);
+
+    const inbox = await mailpit<{ readonly messages: readonly MailpitSummary[] }>(
+      '/api/v1/messages',
+    );
+    const messages = inbox.messages.filter(
+      ({ MessageID }) => MessageID === `${delivery.id}@cadenway.localhost`,
+    );
+    expect(messages).toHaveLength(1);
+    const id = messages[0]?.ID;
+    if (id === undefined) throw new Error('Mailpit holds no identity confirmation e-mail.');
+    const message = await mailpit<MailpitMessage>(`/api/v1/message/${id}`);
+    const headers = await mailpit<Readonly<Record<string, readonly string[]>>>(
+      `/api/v1/message/${id}/headers`,
+    );
+    expect(message.To).toEqual([{ Name: camilleMartin.name, Address: camilleMartin.email }]);
+    expect(message.Subject).toBe('Votre code de confirmation d’identité Cadenway');
+    expect(message.Text).toMatch(/^ {4}903 086\r?$/mu);
+    expect(headers['List-Unsubscribe']).toBeUndefined();
+  });
+
   it('leaves no delivery, content or job behind when the transaction that enqueued them rolls back', async () => {
     const system = service().get(SystemTransactionRunner);
     const deliveries = service().get<symbol, CodeEmailDeliveries>(CODE_EMAIL_DELIVERIES);
@@ -595,7 +665,7 @@ describe('code e-mails', () => {
               recipientName: camilleMartin.name,
             },
           )) ?? '';
-        await queue.enqueue(deliveryId);
+        await queue.enqueue(deliveryId, 'sign-in');
         throw new Error('rolled back after the enqueue');
       }),
     ).rejects.toThrow('rolled back after the enqueue');

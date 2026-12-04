@@ -1,3 +1,5 @@
+import type { CodeEmailPurpose } from '../../../../../domain/value-objects/code-email/code-email-purpose.value-object.js';
+
 /**
  * Interface CodeEmailQueue
  *
@@ -16,8 +18,9 @@ export interface CodeEmailQueue {
    * Enqueues the sending of a delivery, inside the current transaction of the unit of work.
    *
    * @param {string} deliveryId - Id of the delivery in the send log.
+   * @param {CodeEmailPurpose} purpose - Routes the delivery to a worker that supports its template.
    * @returns {Promise<void>} Settles once the job is inserted, not sent.
    */
-  enqueue(deliveryId: string): Promise<void>;
+  enqueue(deliveryId: string, purpose: CodeEmailPurpose): Promise<void>;
   // #endregion
 }

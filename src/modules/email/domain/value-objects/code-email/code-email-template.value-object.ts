@@ -4,9 +4,7 @@
  * @description
  * The templates of the code e-mails this service sends, named after their purpose: the
  * "Confirmation de l’adresse" and "Code de connexion" e-mails of the Emails artboard of the
- * mockup, and the code that confirms a new address (`email-change`, new copy in the style of
- * "Code de connexion": the artboard has no template for it).
- *
- * @type {'email-verification' | 'sign-in' | 'email-change'}
+ * mockup, and the codes that confirm a new address or the identity of a signed-in person.
  */
-export type CodeEmailTemplate = 'email-verification' | 'sign-in' | 'email-change';
+export type CodeEmailTemplate =
+  'email-verification' | 'sign-in' | 'email-change' | 'reauthentication';

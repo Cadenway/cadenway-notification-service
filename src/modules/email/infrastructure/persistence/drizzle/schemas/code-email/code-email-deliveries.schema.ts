@@ -63,7 +63,7 @@ export default pgTable(
       .where(sql`${table.status} = 'queued'`),
     check(
       'code_email_deliveries_purpose_check',
-      sql`${table.purpose} in ('email-verification', 'sign-in', 'email-change')`,
+      sql`${table.purpose} in ('email-verification', 'sign-in', 'email-change', 'reauthentication')`,
     ),
     check(
       'code_email_deliveries_status_check',

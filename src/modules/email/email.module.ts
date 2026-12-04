@@ -19,7 +19,10 @@ import { emailSenderProvider } from './composition/providers/adapters/code-email
 import { requestCodeEmailProvider } from './composition/providers/use-cases/code-email/request-code-email.provider.js';
 import { sendCodeEmailProvider } from './composition/providers/use-cases/code-email/send-code-email.provider.js';
 import { expireCodeEmailsProvider } from './composition/providers/use-cases/code-email/expire-code-emails.provider.js';
-import { sendCodeEmailHandlerProvider } from './composition/providers/adapters/code-email/send-code-email-handler.provider.js';
+import {
+  sendCodeEmailHandlerProvider,
+  sendReauthenticationCodeEmailHandlerProvider,
+} from './composition/providers/adapters/code-email/send-code-email-handler.provider.js';
 import { expireCodeEmailsHandlerProvider } from './composition/providers/adapters/code-email/expire-code-emails-handler.provider.js';
 import { invitationEmailUnitOfWorkProvider } from './composition/providers/adapters/invitation-email/invitation-email-unit-of-work.provider.js';
 import { invitationEmailSweepUnitOfWorkProvider } from './composition/providers/adapters/invitation-email/invitation-email-sweep-unit-of-work.provider.js';
@@ -111,6 +114,7 @@ import { SendSiteContactEmail } from './application/use-cases/commands/site-cont
     expireCodeEmailsProvider,
     OneTimeCodeIssuedHandler,
     sendCodeEmailHandlerProvider,
+    sendReauthenticationCodeEmailHandlerProvider,
     expireCodeEmailsHandlerProvider,
     invitationEmailUnitOfWorkProvider,
     invitationEmailSweepUnitOfWorkProvider,

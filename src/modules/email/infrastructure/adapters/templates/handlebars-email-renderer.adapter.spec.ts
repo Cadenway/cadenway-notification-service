@@ -565,6 +565,35 @@ describe('HandlebarsEmailRenderer', () => {
     });
   });
 
+  it.each([
+    [
+      'en',
+      'Your Cadenway identity confirmation code',
+      'the Cadenway dialog where you requested it',
+    ],
+    [
+      'fr',
+      'Votre code de confirmation d’identité Cadenway',
+      'la fenêtre de Cadenway où vous l’avez demandé',
+    ],
+  ])(
+    'directs the recipient of an identity confirmation code back to the original dialog (%s)',
+    (language, subject, instruction) => {
+      const email: RenderedEmail = render('reauthentication', 'Camille Martin', language);
+      const preheader: string = preheaderOf(email.html);
+
+      expect(email.subject).toBe(subject);
+      expect(preheader).not.toContain('482 913');
+      expect(preheader.length).toBeGreaterThan(0);
+      expect(preheader.length).toBeLessThanOrEqual(90);
+      expect(visibleTextOf(email.html)).toContain(instruction);
+      expect(email.text).toContain(instruction);
+      expect(occurrences(email.html, '482 913')).toBe(1);
+      expect(occurrences(email.text, '482 913')).toBe(1);
+      expect(email.html).not.toContain('href=');
+    },
+  );
+
   describe('code e-mails in English', () => {
     describe.each<CodeEmailTemplate>(['email-verification', 'sign-in', 'email-change'])(
       '%s',
