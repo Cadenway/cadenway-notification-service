@@ -501,7 +501,7 @@ describe('code e-mails', () => {
     expect(message.MessageID).toBe(`${deliveries[0]?.id ?? ''}@cadenway.localhost`);
   });
 
-  it('sends a sign-in code with the "Code de connexion" e-mail', async () => {
+  it('sends a sign-in code with the "Sign-in code" e-mail', async () => {
     const signIn = codeIssued('sign-in', codes.signIn);
 
     publishAsIdentity(signIn, signIn.id);
@@ -831,7 +831,7 @@ describe('code e-mails', () => {
     });
     const key = randomUUID();
     const email = 'visitor@example.test';
-    const message = 'Je ne parviens plus à me connecter à mon compte.';
+    const message = 'I can’t sign in to my account anymore.';
     const malformedValue = 'parser-body-value-must-stay-private';
     const contact = () =>
       request(service().getHttpServer())
@@ -857,7 +857,7 @@ describe('code e-mails', () => {
     await contact().send(valid).expect(202).expect('Cache-Control', 'private, no-store');
     await contact().send(valid).expect(202).expect('Cache-Control', 'private, no-store');
     await contact()
-      .send({ ...valid, message: `${message} Merci.` })
+      .send({ ...valid, message: `${message} Thanks.` })
       .expect(422);
 
     const sent = await vi.waitFor(
@@ -889,7 +889,7 @@ describe('code e-mails', () => {
     const headers = await mailpit<Readonly<Record<string, readonly string[]>>>(
       `/api/v1/message/${sent.ID}/headers`,
     );
-    expect(delivered.Subject).toBe('Support · Connexion');
+    expect(delivered.Subject).toBe('Support · Sign-in');
     expect(delivered.From.Address).toBe('no-reply@cadenway.localhost');
     expect(delivered.To).toEqual([{ Name: '', Address: 'support@example.test' }]);
     expect(headers['Reply-To']).toEqual([email]);
@@ -911,7 +911,7 @@ describe('code e-mails', () => {
     const valid = {
       email,
       subject: 'login',
-      message: 'Je ne parviens plus à me connecter à mon compte.',
+      message: 'I can’t sign in to my account anymore.',
     };
     const contact = (idempotencyKey: string) =>
       request(service().getHttpServer())
@@ -948,7 +948,7 @@ describe('code e-mails', () => {
     expect(replay.text).toBe('');
     expect(replay.headers['cache-control']).toBe('private, no-store');
     const changed = await contact(key)
-      .send({ ...valid, message: `${valid.message} Merci.` })
+      .send({ ...valid, message: `${valid.message} Thanks.` })
       .expect(422);
     expect(changed.body).toMatchObject({ code: 'idempotency.key-reused' });
     const rejectedKey = randomUUID();

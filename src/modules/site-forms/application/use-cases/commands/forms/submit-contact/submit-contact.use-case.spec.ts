@@ -8,7 +8,7 @@ const input = {
   idempotencyKey: '806f0650-bdef-4474-a5cf-22b60c810f76',
   email: 'Camille@Example.fr',
   subject: 'login',
-  message: 'Je souhaite récupérer l’accès à mon compte.',
+  message: 'I can’t recover access to my account.',
 };
 
 function setup(

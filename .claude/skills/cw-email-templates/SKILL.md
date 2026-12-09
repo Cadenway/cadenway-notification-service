@@ -10,13 +10,12 @@ language: every email to a person has an English source, and a French translatio
 language tag of its event or caller is French (`fr`, `fr-*`); any other tag, or none, gets English.
 The French copy is the mockup's, word for word; an email the artboard lacks is new copy in its style,
 listed in the pull request.
-Eighteen exist today, in `src/modules/email` (its `MODULE.md`): "Confirmation de l’adresse"
-(`email-verification`), "Code de connexion" (`sign-in`), the address-change code (`email-change`),
-"Invitation" (`invitation`), and the security emails of the account events: "Réinitialisation du
-mot de passe" (`password-reset`), "Mot de passe modifié" (`password-changed`), the notice to the
-previous address (`email-changed`), "Nouvelle connexion" (`new-device`), "Suppression du compte"
+Eighteen exist today, in `src/modules/email` (its `MODULE.md`): "Address confirmation"
+(`email-verification`), "Sign-in code" (`sign-in`), the address-change code (`email-change`),
+"Invitation" (`invitation`), and the security emails of the account events: "Password reset" (`password-reset`), "Password changed" (`password-changed`), the notice to the
+previous address (`email-changed`), "New sign-in" (`new-device`), "Account deletion"
 (`deletion-scheduled`) and the cancelled deletion (`deletion-cancelled`), and the e-mails of the
-changes of the two-step verification: "Vérification en deux étapes activée" (`two-step-enabled`)
+changes of the two-step verification: "Two-step verification enabled" (`two-step-enabled`)
 and, as new copy, `two-step-disabled`, `authenticator-app-replaced`, `backup-codes-regenerated`,
 `security-key-added` and `security-key-removed`, and the e-mails of a sign-in provider linked or
 unlinked (new copy, `sign-in-provider-linked` and `sign-in-provider-unlinked`).
@@ -54,20 +53,19 @@ whose `chokidar@4.0.3` is refused by the `trustPolicy` of `pnpm-workspace.yaml`,
 
 - Every email has a text part and an HTML part, written together.
 - Subject of 60 characters at most, preheader of 90 at most.
-- Dates and times are rendered in the recipient's time zone, "(heure de Paris)" for Paris as the
+- Dates and times are rendered in the recipient's time zone, "(Paris time)" or its French translation for Paris as the
   mockup writes it and the offset elsewhere ("(UTC−5)"); a time zone the runtime does not know,
   and an invitee, who may have no account yet, get those of Paris, the time zone of the mockup.
 - The HTML part escapes the values it receives; the text part and the subject do not.
-- A security email shows its frame: "Security · always sent" ("Sécurité · toujours envoyé") in the
-  header and "Security e-mail about your account: it cannot be turned off." ("E-mail de sécurité lié
-  à votre compte : il ne peut pas être désactivé.") in the footer (`partials/security-header.mjml`,
+- A security email shows its frame: "Security · always sent" in the
+  header and "Security e-mail about your account: it cannot be turned off." in the footer (`partials/security-header.mjml`,
   `partials/security-footer.mjml` and their `.fr.mjml` translations). The rows "Device", "IP
-  address" and "Date" (`partials/client-rows.mjml`) replace the "Lieu (approximatif)" of the
+  address" and "Date" (`partials/client-rows.mjml`) replace the "Location (approximate)" of the
   mockup: no place is derived from the IP address.
 
 ## Headers and consent
 
-- An email that can be turned off carries `List-Unsubscribe`, to Compte › Notifications of the web
+- An email that can be turned off carries `List-Unsubscribe`, to Account › Notifications of the web
   application (`WEB_APP_URL`), and its one-click form `List-Unsubscribe-Post`; a notification email
   also shows the manage-notifications link in its footer.
 - A security email, always sent, carries neither header nor link: it cannot be turned off.

@@ -38,11 +38,11 @@ describe('shownDeviceName', () => {
     'evil.example',
     'cadenway1.fr',
     'Support aide2.example',
-    'Appelez le 0612345678',
+    'Call 0612345678',
     '06 12 34 56 78',
     'https://phishing',
     'support@cadenway',
-    'Firefox, et votre mot de passe expire',
+    'Firefox, and your password expires',
     '42 Browser',
     'x'.repeat(41),
   ])('shows nothing for %j, which does not look like a product name', (name) => {

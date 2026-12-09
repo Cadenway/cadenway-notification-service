@@ -11,7 +11,7 @@ import type { InvitationEmailDecision } from './invitation-email-decision.policy
  * invitation it knows: an event whose version is older than one already received (a late
  * redelivery of the first sending after a resend) is skipped as `superseded`.
  *
- * No preference applies yet: Compte › Notifications ("Invitations et accès") comes with the
+ * No preference applies yet: Account › Notifications ("Invitations and access") comes with the
  * preferences, and the invitee may have no account.
  *
  * @param {boolean} latestVersion - Whether no later version of the invitation was received.

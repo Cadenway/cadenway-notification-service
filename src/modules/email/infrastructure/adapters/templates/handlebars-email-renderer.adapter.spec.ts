@@ -427,7 +427,7 @@ describe('HandlebarsEmailRenderer', () => {
         expect(render(template).html).toMatch(/<html lang="fr"/u);
       });
 
-      it('shows the frame of the security e-mails: "Sécurité · toujours envoyé"', () => {
+      it('shows the frame of the security e-mails: "Security · always sent"', () => {
         expect(visibleTextOf(render(template).html)).toContain(
           'Cadenway Sécurité · toujours envoyé',
         );
@@ -937,7 +937,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Réinitialisation du mot de passe', () => {
+    describe('Password reset', () => {
       const resetUrl: string = `${WEB_APP_URL}/reset#token=${TOKEN}`;
 
       it('writes the subject of the mockup and a link valid 30 minutes, not "1 heure"', () => {
@@ -995,7 +995,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Mot de passe modifié', () => {
+    describe('Password changed', () => {
       it('says the reset closed the 3 other sessions, as the event counts them', () => {
         const email: RenderedEmail = secure(DETAILS['password-changed']);
 
@@ -1058,7 +1058,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Adresse e-mail modifiée', () => {
+    describe('Address changed', () => {
       it('tells the previous address which one replaced it, with no link to revert the change', () => {
         const email: RenderedEmail = secure(DETAILS['email-changed']);
 
@@ -1190,7 +1190,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Suppression annulée', () => {
+    describe('Deletion cancelled', () => {
       it('tells that a sign-in cancelled the deletion, and what to do if it was not the person', () => {
         const email: RenderedEmail = secure(DETAILS['deletion-cancelled'], {
           occurredAt: new Date('2026-11-10T08:05:00.000Z'),
@@ -1227,7 +1227,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Vérification en deux étapes activée', () => {
+    describe('Two-step verification enabled', () => {
       it('writes the e-mail of the mockup with "codes de secours", the device and a link that does not promise the codes', () => {
         const email: RenderedEmail = secure(DETAILS['two-step-enabled'], {
           occurredAt: new Date('2026-11-09T13:21:00.000Z'),
@@ -1270,7 +1270,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Vérification en deux étapes désactivée', () => {
+    describe('Two-step verification disabled', () => {
       it('says what was deleted and what to do if it was not the person', () => {
         const email: RenderedEmail = secure(DETAILS['two-step-disabled']);
 
@@ -1300,7 +1300,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Application d’authentification remplacée', () => {
+    describe('Authenticator app replaced', () => {
       it('says the codes of the previous app no longer work and the backup codes still do', () => {
         const email: RenderedEmail = secure(DETAILS['authenticator-app-replaced']);
 
@@ -1331,7 +1331,7 @@ describe('HandlebarsEmailRenderer', () => {
     });
 
     describe('Nouveaux codes de secours', () => {
-      it('counts the backup codes left, as Compte › Sécurité et connexion does', () => {
+      it('counts the backup codes left, as Account › Security and sign-in does', () => {
         const email: RenderedEmail = secure(DETAILS['backup-codes-regenerated']);
 
         expect(email.subject).toBe('Vos codes de secours ont été renouvelés');
@@ -1374,7 +1374,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Clé de sécurité ajoutée', () => {
+    describe('Security key added', () => {
       it('names the key that was added and what to do if it was not the person', () => {
         const email: RenderedEmail = secure(DETAILS['security-key-added']);
 
@@ -1405,7 +1405,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Clé de sécurité retirée', () => {
+    describe('Security key removed', () => {
       it('names the key that was removed and what to do if it was not the person', () => {
         const email: RenderedEmail = secure(DETAILS['security-key-removed']);
 
@@ -1473,7 +1473,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Fournisseur de connexion associé', () => {
+    describe('Sign-in provider linked', () => {
       it('names the provider and its account, and what to do if it was not the person', () => {
         const email: RenderedEmail = secure(DETAILS['sign-in-provider-linked']);
 
@@ -1507,7 +1507,7 @@ describe('HandlebarsEmailRenderer', () => {
       });
     });
 
-    describe('Fournisseur de connexion dissocié', () => {
+    describe('Sign-in provider unlinked', () => {
       it('names the provider and its account, and what to do if it was not the person', () => {
         const email: RenderedEmail = secure(DETAILS['sign-in-provider-unlinked']);
 

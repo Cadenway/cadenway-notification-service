@@ -5,7 +5,7 @@ import { InvalidSiteFormError } from '../../errors/forms/invalid-site-form.error
 import { ContactSubmission } from './contact-submission.value-object.js';
 
 const replyTo = 'Camille.Martin@AtelierNord.FR';
-const message = '  Je souhaite récupérer\nl’accès à mon compte.  ';
+const message = '  I can’t recover\naccess to my account.  ';
 
 describe('ContactSubmission', () => {
   it.each(['login', 'mfa', 'org', 'data', 'other'])(

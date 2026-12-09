@@ -27,7 +27,7 @@ const invitationId: string = '01938f71-5d0b-7c3e-9a51-2f0c4b8d7e10';
  *
  * @description
  * The invitation of the "Invitation" e-mail of the mockup: Hugo Durand invites Marc Roux to join
- * Atelier Nord (18 members) as Membre, until 16 November 2026.
+ * Atelier Nord (18 members) as a member, until 16 November 2026.
  *
  * @param {Partial<RequestInvitationEmailInput>} overrides - Fields to change.
  * @returns {RequestInvitationEmailInput} The input of the use case.

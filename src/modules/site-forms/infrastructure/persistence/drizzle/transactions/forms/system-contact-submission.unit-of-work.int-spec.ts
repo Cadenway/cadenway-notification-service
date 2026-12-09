@@ -26,7 +26,7 @@ const queue = { name: 'email.site-contact-test' } as const;
 const form = {
   email: 'Visitor@EXAMPLE.test',
   subject: 'login',
-  message: 'Je souhaite récupérer l’accès à mon compte.',
+  message: 'I can’t recover access to my account.',
 };
 
 function compose(...args: readonly string[]): string {
@@ -209,7 +209,7 @@ describe('public site form transactions', () => {
 
   it('preserves escaped code units in the accepted form text and its replay', async () => {
     const command = new SubmitContact(new SystemContactSubmissionUnitOfWork(system, enqueue), true);
-    const message = `Texte synthétique ${String.fromCharCode(0, 0xd800)} suivi d’un emoji 😀.`;
+    const message = `Synthetic text ${String.fromCharCode(0, 0xd800)} followed by an emoji 😀.`;
     const input = { ...form, message, idempotencyKey: randomUUID() };
 
     await expect(command.execute(input)).resolves.toBe('accepted');

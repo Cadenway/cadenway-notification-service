@@ -49,9 +49,9 @@ export interface OutgoingEmail extends RenderedEmail {
    * Property unsubscribe
    *
    * @description
-   * Whether the e-mail carries `List-Unsubscribe`, to Compte › Notifications, with its one-click
+   * Whether the e-mail carries `List-Unsubscribe`, to Account › Notifications, with its one-click
    * form `List-Unsubscribe-Post` (RFC 8058). A security e-mail, always sent and impossible to turn
-   * off ("Sécurité · toujours envoyé" of the Emails artboard), carries neither
+   * off ("Security · always sent" of the Emails artboard), carries neither
    * (cw-email-templates).
    *
    * @type {boolean}

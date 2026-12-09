@@ -60,7 +60,7 @@ const HANDLERS: Readonly<
  *
  * @description
  * Consumes the seven account events of identity-service that each ask for one security e-mail
- * ("Sécurité · toujours envoyé"), one durable consumer per event:
+ * ("Security · always sent"), one durable consumer per event:
  *
  * - `password-reset-link.issued.v1`, restricted: read from `EVENTS_RESTRICTED` on
  *   `restricted.password-reset-link.issued.v1` (it is in `RESTRICTED_EVENT_NAMES`, hence in
@@ -210,7 +210,7 @@ export class AccountSecurityEventsHandler implements OnApplicationBootstrap {
    * Method handlePasswordResetLinkIssued
    *
    * @description
-   * Asks for the "Réinitialisation du mot de passe" e-mail, whose link carries the token of the
+   * Asks for the "Password reset" e-mail, whose link carries the token of the
    * event. A rejection makes the kit redeliver the event, up to five deliveries, then copy it as a
    * dead letter without its body.
    *
@@ -241,7 +241,7 @@ export class AccountSecurityEventsHandler implements OnApplicationBootstrap {
    * Method handlePasswordChanged
    *
    * @description
-   * Asks for the "Mot de passe modifié" e-mail, which says what happened to the other sessions.
+   * Asks for the "Password changed" e-mail, which says what happened to the other sessions.
    *
    * @param {UserPasswordChangedV1} payload - The validated event.
    * @returns {Promise<void>} Settles once the delivery and its job are committed.
@@ -295,7 +295,7 @@ export class AccountSecurityEventsHandler implements OnApplicationBootstrap {
    * Method handleSessionOpenedOnNewDevice
    *
    * @description
-   * Asks for the "Nouvelle connexion" e-mail.
+   * Asks for the "New sign-in" e-mail.
    *
    * @param {SessionOpenedOnNewDeviceV1} payload - The validated event.
    * @returns {Promise<void>} Settles once the delivery and its job are committed.
@@ -319,7 +319,7 @@ export class AccountSecurityEventsHandler implements OnApplicationBootstrap {
    * Method handleDeletionScheduled
    *
    * @description
-   * Asks for the "Suppression du compte" e-mail, dated by `deleteAt`.
+   * Asks for the "Account deletion" e-mail, dated by `deleteAt`.
    *
    * @param {UserDeletionScheduledV1} payload - The validated event.
    * @returns {Promise<void>} Settles once the delivery and its job are committed.
@@ -368,7 +368,7 @@ export class AccountSecurityEventsHandler implements OnApplicationBootstrap {
    *
    * @description
    * Asks for the e-mail of a change of the two-step verification: the use case picks it from
-   * `change` ("Vérification en deux étapes activée" for `enabled`, new copy for the others) and
+   * `change` ("Two-step verification enabled" for `enabled`, new copy for the others) and
    * sends none for a change it does not know. The id of the key added or removed is logged; its
    * name is not.
    *

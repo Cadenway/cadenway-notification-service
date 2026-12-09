@@ -5,7 +5,7 @@
  * The security e-mails of `user.two-step-verification-changed.v1`, one per `change` of the
  * contract (`twoStepEmailTemplate`):
  *
- * - `two-step-enabled`: "Vérification en deux étapes activée" of the Emails artboard, on `enabled`;
+ * - `two-step-enabled`: "Two-step verification enabled" of the Emails artboard, on `enabled`;
  * - `two-step-disabled`, on `disabled` (new copy);
  * - `authenticator-app-replaced`, on the change of the same name (new copy);
  * - `backup-codes-regenerated`, on the change of the same name (new copy);

@@ -31,7 +31,7 @@ const firefoxOnWindows: SecurityEmailClient = {
 };
 
 describe('dateTimeLabel', () => {
-  it('dates an instant in Paris as the mockup does: "9 novembre 2026 à 14:07 (heure de Paris)"', () => {
+  it('dates an instant in Paris as the mockup does, with the day first in French', () => {
     expect(dateTimeLabel(new Date('2026-11-09T13:07:00.000Z'), 'Europe/Paris', 'fr')).toBe(
       '9 novembre 2026 à 14:07 (heure de Paris)',
     );
@@ -194,7 +194,7 @@ describe('closedSessionsLabel', () => {
 });
 
 describe('generatedCodesLabel and unusedCodesLabel', () => {
-  it('count the backup codes as the mockup does: "10 codes générés", "7 codes inutilisés sur 10"', () => {
+  it('counts the backup codes as the mockup does, with French plurals', () => {
     expect(generatedCodesLabel(10, 'fr')).toBe('10 codes générés');
     expect(unusedCodesLabel(10, 'fr')).toBe('10 codes inutilisés sur 10');
     expect(unusedCodesLabel(7, 'fr')).toBe('7 codes inutilisés sur 10');

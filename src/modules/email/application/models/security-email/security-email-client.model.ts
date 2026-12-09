@@ -3,8 +3,8 @@
  *
  * @description
  * The browser a security e-mail reports, from `client` of the identity-service events: what the
- * rows "Appareil" and "Adresse IP" show. The browser version is left out, as the e-mails of the
- * mockup show none ("Firefox sur Windows 11"); no place is derived from the address. Each text is
+ * rows "Device" and "IP address" show. The browser version is left out, as the e-mails of the
+ * mockup show none ("Firefox on Windows 11"); no place is derived from the address. Each text is
  * kept only when it looks like what it claims to be (`client-text.policy`), since a browser writes
  * its own `User-Agent`. Personal data, never logged.
  */

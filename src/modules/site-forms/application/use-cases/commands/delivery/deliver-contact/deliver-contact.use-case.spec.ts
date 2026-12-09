@@ -8,7 +8,7 @@ const supportAddress = 'support@cadenway.fr';
 const visitor = {
   email: 'camille.martin@ateliernord.fr',
   subject: 'login',
-  message: 'Je souhaite récupérer l’accès à mon compte.',
+  message: 'I can’t recover access to my account.',
 };
 
 function setup(address: string | null = supportAddress) {

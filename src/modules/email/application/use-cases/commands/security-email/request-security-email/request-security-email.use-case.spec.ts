@@ -176,7 +176,7 @@ describe('RequestSecurityEmail', () => {
           client: {
             device: {
               type: '__proto__',
-              browser: 'Appelez le 0612345678',
+              browser: 'Call 0612345678',
               os: 'cadenway-support.example',
               osVersion: '18.1 beta',
             },
@@ -334,7 +334,7 @@ describe('RequestSecurityEmail', () => {
   it('keeps the name of a key cleaned, and none that does not look like the name of a device', async () => {
     await useCase.execute(twoStepChanged('security-key-added', 'YubiKey\u202e 5C\nNFC'));
     await useCase.execute({
-      ...twoStepChanged('security-key-removed', 'Appelez le 0612345678'),
+      ...twoStepChanged('security-key-removed', 'Call 0612345678'),
       eventId: '019a6b44-0a1b-7c2d-8e3f-4a5b6c7d8e09',
     });
 

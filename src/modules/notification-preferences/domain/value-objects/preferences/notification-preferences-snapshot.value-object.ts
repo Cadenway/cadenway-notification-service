@@ -1,6 +1,6 @@
 type ChannelSettings = Readonly<{ inApp: boolean; email: boolean; mobile: boolean }>;
 
-/** Account-owned channel choices and cadence from Compte › Notifications. */
+/** Account-owned channel choices and cadence from Account › Notifications. */
 export interface NotificationPreferencesSnapshot {
   // #region Properties
   /** Account that owns the preferences. */

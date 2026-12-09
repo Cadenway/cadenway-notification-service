@@ -1209,7 +1209,7 @@ describe('notification-service wiring', () => {
       runWithOrganizationContext(memberOf(testOrganizationId), () => tenant.run(work));
     const taskId = randomUUID();
     const canceledTaskId = randomUUID();
-    const note = 'Préparer la revue du sprint 14';
+    const note = 'Prepare the sprint 14 review';
     const remindAt = new Date(Date.now() + 8_000).toISOString();
     const token = await signer.sign('notification-service', {
       actor: { type: 'user', id: camilleMartinId },
@@ -1375,7 +1375,7 @@ describe('notification-service wiring', () => {
       spaceId: randomUUID(),
       listId: randomUUID(),
       parentKey: null,
-      name: 'Préparer le sprint 14',
+      name: 'Prepare sprint 14',
       status: 'todo',
       cancelReason: null,
       priority: 'moyenne',
@@ -1482,7 +1482,7 @@ describe('notification-service wiring', () => {
       spaceId: randomUUID(),
       listId: randomUUID(),
       parentKey: null,
-      name: 'Préparer le sprint 14',
+      name: 'Prepare sprint 14',
       status: 'todo',
       cancelReason: null,
       priority: 'moyenne',
@@ -1657,7 +1657,7 @@ describe('notification-service wiring', () => {
       spaceId: randomUUID(),
       listId: randomUUID(),
       parentKey: null,
-      name: 'Préparer le sprint 14',
+      name: 'Prepare sprint 14',
       status: 'todo',
       cancelReason: null,
       priority: 'moyenne',

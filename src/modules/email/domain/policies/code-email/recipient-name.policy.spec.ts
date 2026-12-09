@@ -8,8 +8,8 @@ describe('greetingName', () => {
   });
 
   it('turns line breaks into spaces, so a name cannot add lines to the e-mail', () => {
-    expect(greetingName('Camille\r\nVotre compte est suspendu.\nMartin')).toBe(
-      'Camille Votre compte est suspendu. Martin',
+    expect(greetingName('Camille\r\nYour account is suspended.\nMartin')).toBe(
+      'Camille Your account is suspended. Martin',
     );
   });
 

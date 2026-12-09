@@ -43,7 +43,7 @@ export class NotificationPreferences {
   // #endregion
 
   // #region Methods
-  /** Returns the version-one defaults shown by the Compte › Notifications mockup. */
+  /** Returns the version-one defaults shown by the Account › Notifications mockup. */
   public static defaults(userId: string): NotificationPreferences {
     const all: ChannelSettings = { inApp: true, email: true, mobile: true };
     const inboxOnly: ChannelSettings = { inApp: true, email: false, mobile: false };

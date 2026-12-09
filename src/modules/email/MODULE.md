@@ -7,15 +7,15 @@ mockup or new copy in its style, plus a notice for organization quotas. Every e-
 English, or in French when its language tag is French (`fr`, `fr-*`); the French names below are
 those of the mockup:
 
-- "Confirmation de l’adresse" for a code of purpose `email-verification` (sign-up);
-- "Code de connexion" for a code of purpose `sign-in` (sign-in without a password);
+- "Address confirmation" for a code of purpose `email-verification` (sign-up);
+- "Sign-in code" for a code of purpose `sign-in` (sign-in without a password);
 - the code of purpose `email-change`, sent to the new address of an account (new copy);
 - "Invitation" for an invitation to join an organization, sent or sent again;
-- the security e-mails of the account events of identity-service: "Réinitialisation du mot de
-  passe", "Mot de passe modifié", the notice of a changed address to the previous one (new copy),
-  "Nouvelle connexion", "Suppression du compte" and the notice of a cancelled deletion (new copy);
-- the security e-mails of the changes of the two-step verification of an account: "Vérification en
-  deux étapes activée" and, as new copy, its deactivation, a replaced authenticator app,
+- the security e-mails of the account events of identity-service: "Password reset",
+  "Password changed", the notice of a changed address to the previous one (new copy),
+  "New sign-in", "Account deletion" and the notice of a cancelled deletion (new copy);
+- the security e-mails of the changes of the two-step verification of an account: "Two-step
+  verification enabled" and, as new copy, its deactivation, a replaced authenticator app,
   regenerated backup codes, and a security key added or removed;
 - the security e-mails of a sign-in provider linked to or unlinked from an account (new copy,
   `sign-in-provider-linked` and `sign-in-provider-unlinked`), when `SIGN_IN_PROVIDER_EMAILS_ENABLED`
@@ -26,7 +26,7 @@ those of the mockup:
   the counts; the monthly API call and automation run allowances name the month and its reset date;
 - an English e-mail to the sales mailbox for each Enterprise sales request (new copy, `sales-request`);
 - the e-mails of the deletion of an organization to its owner (new copy in the style of
-  "Suppression du compte", `organization-deletion-scheduled`, `organization-deletion-cancelled` and
+  "Account deletion", `organization-deletion-scheduled`, `organization-deletion-cancelled` and
   `organization-deleted`), always sent, in English or in French for a French account; the
   scheduling links "Cancel deletion" to the organization picker (`/organizations`).
 
@@ -227,13 +227,13 @@ transaction, under the lock that orders it with the tombstone.
 - A security e-mail repeats the device and the IP address only when they look like what they claim
   to be (`client-text.policy`): a product name of letters, digits and a few signs, no domain and
   four digits at most; a numeric version; an IPv4 or IPv6 address. Anything else reads as unknown
-  ("Navigateur inconnu", "Adresse inconnue"): the reset e-mail can be asked for any address without
+  ("Unknown browser", "Unknown address"): the reset e-mail can be asked for any address without
   signing in, from a browser that writes its own `User-Agent`, and a genuine e-mail of Cadenway
   must not carry a text an attacker chose, such as a phone number or a domain. An unknown device
   type reads as `unknown`, as the contract asks. For the same reason, the name of a security key is
   shown only when it looks like the name of a device (`security-key-name.policy`: letters,
   digits, spaces and a few signs, no domain, four digits at most); otherwise the e-mail names no key
-  ("Une clé de sécurité vient d’être ajoutée"), since whoever holds a session of the account
+  ("A security key was just added"), since whoever holds a session of the account
   chooses it. The label of a provider account (`accountLabel`, `sign-in-provider.policy`) is shown
   whenever it has the syntax of a provider username (`@`, then the ASCII letters, digits, hyphens,
   underscores and dots of GitHub and GitLab, as in `@camille2026` or `@camille.martin`) or of a
@@ -242,8 +242,8 @@ transaction, under the lock that orders it with the tombstone.
   the new one), within the 254 characters of the contract, since the contract wants the
   person to recognize the provider account; a label with a link, markup, a space, a control,
   format or bidirectional character, or one too long, is not repeated, and the e-mail names no
-  provider account ("Un compte GitHub vient d’être associé"). A provider this version does not
-  know is named generically ("un fournisseur de connexion"). The HTML part escapes the label, and
+  provider account ("A GitHub account was just linked"). A provider this version does not
+  know is named generically ("a sign-in provider"). The HTML part escapes the label, and
   neither the label nor the provider reaches a log line; the handler logs ids only.
 - A code e-mail of purpose `email-change` goes to the new address the event names. The send log
   may still hold `purpose-not-supported` on such codes recorded before this version: no version
@@ -309,79 +309,78 @@ transaction, under the lock that orders it with the tombstone.
   `infrastructure/adapters/templates/generated/email-templates.js`, which is not committed.
   `pnpm build`, `pnpm start:dev` and Vitest run it; the image loads `handlebars/runtime` only.
 - **Copy of the code e-mails.** The French version, from the two templates of the Emails artboard, adapted to a
-  6-digit code valid 10 minutes: the code block of "Code de connexion" ("Valable 10 minutes, une
-  seule fois") replaces the link of "Confirmation de l’adresse", and every mention of the validity
+  6-digit code valid 10 minutes: the code block of "Sign-in code" ("Valid for 10 minutes, single
+  use") replaces the link of "Address confirmation", and every mention of the validity
   reads as the lifetime of the code, which a delayed attempt does not make false; the workspace
-  lines are removed (an account has no workspace at sign-up), as are the device rows of "Code de
-  connexion" (the event carries no device); its warning reads "Ignorez cet e-mail et ne communiquez
-  ce code à personne, même à l’assistance", since a sign-in code is asked without a password. The
+  lines are removed (an account has no workspace at sign-up), as are the device rows of "Sign-in
+  code" (the event carries no device); its warning reads "Ignore this e-mail and don’t share this
+  code with anyone, not even support", since a sign-in code is asked without a password. The
   sign-in subject shows the code, as in the mockup.
 - **Copy of the invitation e-mail.** The French version, from the "Invitation" template of the Emails artboard:
   the subject, the preheader with the proposed role and the expiry date, the header with the
-  initials and "{n} membres", the body, the "Rejoindre {organisation}" button, the expiry note and
-  the footer "Vous recevez cet e-mail car un membre d’{organisation} a invité votre adresse.". Left
-  out: the "message personnel" quote (the invite dialog has no field for it) and the space count of
+  initials and "{n} members", the body, the "Join {organization}" button, the expiry note and
+  the footer "You are receiving this e-mail because a member of {organization} invited your address.". Left
+  out: the "personal message" quote (the invite dialog has no field for it) and the space count of
   the header (the event does not carry it). The expiry date is the day in Paris, the time zone of
-  the mockup: the invitee may have no account, so no time zone of their own. "de" is elided before
+  the mockup: the invitee may have no account, so no time zone of their own. The French "de" is elided before
   a vowel only. The subject keeps the full names, so long names make it longer than 60 characters.
   The sender stays "Cadenway", not the "Cadenway · Atelier Nord" of the mockup: an organization
   name is typed by anyone who creates one, and the From name would lend it more weight.
-- **Copy of the address-change code.** New copy in the style of "Code de connexion" (the artboard
-  has no template for it): subject "Confirmez votre nouvelle adresse e-mail", heading "Confirmez
-  votre nouvelle adresse", the code block valid 15 minutes, and "Vous n’avez rien demandé ? Ignorez
-  cet e-mail : l’adresse du compte ne changera pas." The code is not in the subject.
-- **Copy of the security e-mails.** The French version, from the "Compte et sécurité" group of the Emails
-  artboard, with these changes: the rows "Appareil", "Adresse IP" and "Date" replace "Lieu
-  (approximatif)" (no place is derived from the IP address); the reset link is valid 30 minutes,
-  not the "1 heure" of the mockup, and its token sits in the fragment (`/reset#token=<token>`), so
-  that no server receives or logs it; "Mot de passe modifié" states what happened to the sessions
-  from `method` and `closedSessionCount` ("vos {n} autres sessions ont été fermées", "votre autre
-  session a été fermée", or "Vos autres sessions restent ouvertes.", the wording of the reset
-  screen) instead of the fixed "3"; the subject of "Nouvelle connexion" names the browser and the
-  operating system without versions and falls back on "Nouvelle connexion à votre compte Cadenway"
-  when either is unknown, and its preheader leaves out the IP address of the mockup ("{date}. Vérifiez
-  vos sessions si ce n’était pas vous."), so that a full IPv6 address cannot push it past 90
-  characters; "Suppression du compte" counts its delay from `deleteAt` and leaves out
+- **Copy of the address-change code.** New copy in the style of "Sign-in code" (the artboard
+  has no template for it): subject "Confirm your new e-mail address", heading "Confirm
+  your new address", the code block valid 15 minutes, and "Didn’t ask for this? Ignore
+  this e-mail: the address of your account won’t change." The code is not in the subject.
+- **Copy of the security e-mails.** The French version, from the "Account and security" group of the Emails
+  artboard, with these changes: the rows "Device", "IP address" and "Date" replace "Location
+  (approximate)" (no place is derived from the IP address); the reset link is valid 30 minutes,
+  not the "1 hour" of the mockup, and its token sits in the fragment (`/reset#token=<token>`), so
+  that no server receives or logs it; "Password changed" states what happened to the sessions
+  from `method` and `closedSessionCount` ("your {n} other sessions were closed", "your other
+  session was closed", or "Your other sessions stay open.", the wording of the reset
+  screen) instead of the fixed "3"; the subject of "New sign-in" names the browser and the
+  operating system without versions and falls back on "New sign-in to your Cadenway account"
+  when either is unknown, and its preheader leaves out the IP address of the mockup ("{date}. Check
+  your sessions if this wasn’t you."), so that a full IPv6 address cannot push it past 90
+  characters; "Account deletion" counts its delay from `deleteAt` and leaves out
   the note about exporting the data, since no export exists yet. The notice of a changed address
-  (to the previous one) and of a cancelled deletion are new copy in the style of "Mot de passe
-  modifié". The notice of a changed address offers no link to revert the change: the contract has
+  (to the previous one) and of a cancelled deletion are new copy in the style of "Password
+  changed". The notice of a changed address offers no link to revert the change: the contract has
   none; it points to the sessions and to the administrator.
-- **Copy of the two-step e-mails.** "Vérification en deux étapes activée" is the template of the
-  artboard with these changes: "codes de secours", the name the interface gives them (Compte ›
-  Sécurité et connexion, the setup dialog), replaces "codes de récupération" in the row, the
-  preheader and the note; the rows "Appareil" and "Adresse IP" join "Méthode", "Codes de secours"
-  ("{n} codes générés", from `backupCodesRemaining`) and "Activée le"; the note adds "Cadenway ne
-  les affichera plus"; a "Ce n’était pas vous ?" paragraph follows, as the contract asks of each
-  two-step e-mail; and the button reads "Gérer la vérification en deux étapes" instead of "Voir
-  mes codes de récupération", since the codes are shown once, when they are generated. The e-mails of
-  `disabled`, `authenticator-app-replaced`, `backup-codes-regenerated` ("{n} codes inutilisés sur
+- **Copy of the two-step e-mails.** "Two-step verification enabled" is the template of the
+  artboard with these changes: "backup codes", the name the interface gives them (Account ›
+  Security and sign-in, the setup dialog), replaces "recovery codes" in the row, the
+  preheader and the note; the rows "Device" and "IP address" join "Method", "Backup codes"
+  ("{n} codes generated", from `backupCodesRemaining`) and "Turned on"; the note adds "Cadenway won’t
+  show them again"; a "Wasn’t this you?" paragraph follows, as the contract asks of each
+  two-step e-mail; and the button reads "Manage two-step verification" instead of "View
+  my recovery codes", since the codes are shown once, when they are generated. The e-mails of
+  `disabled`, `authenticator-app-replaced`, `backup-codes-regenerated` ("{n} unused codes out of
   10", the wording of the interface), `security-key-added` and `security-key-removed` (naming the
-  key) are new copy in the same frame and tone, with the rows "Appareil", "Adresse IP" and "Date",
-  a "Ce n’était pas vous ?" paragraph and the same button. No subject names a key.
+  key) are new copy in the same frame and tone, with the rows "Device", "IP address" and "Date",
+  a "Wasn’t this you?" paragraph and the same button. No subject names a key.
 - **Copy of the sign-in provider e-mails.** New copy in the frame and tone of the key e-mails, with
-  the words of "Fournisseurs de connexion" (`openapi/public/auth.yaml`: "Associé", "Dissocier",
-  "<Fournisseur> associé", "<Fournisseur> dissocié"): subject "GitHub a été associé à votre compte
-  Cadenway" or "… a été dissocié de votre compte Cadenway" ("GitHub was linked to your Cadenway
-  account", "… was unlinked from …"), heading "Fournisseur de connexion associé" or "… dissocié",
-  a sentence naming the provider and the provider account in bold, the rows "Appareil", "Adresse
-  IP" and "Date", a "Ce n’était pas vous ?" paragraph (dissociate the account, change the
-  password, check the sessions, tell the administrator) and the button "Gérer les fournisseurs de
-  connexion" ("Manage sign-in providers") to `/account/security`. The subject names the provider
-  (from a fixed list, never the label); a provider this version does not know reads "Un
-  fournisseur de connexion" ("A sign-in provider"). The e-mail goes to the address of the account,
+  the words of "Sign-in providers" of the web application ("Linked", "Unlink"): subject
+  "GitHub was linked to your Cadenway account" or "… was unlinked from your Cadenway account",
+  heading "Sign-in provider linked" or "… unlinked",
+  a sentence naming the provider and the provider account in bold, the rows "Device", "IP
+  address" and "Date", a "Wasn’t this you?" paragraph (dissociate the account, change the
+  password, check the sessions, tell the administrator) and the button "Manage sign-in
+  providers" to `/account/security`. The subject names the provider
+  (from a fixed list, never the label); a provider this version does not know reads "A
+  sign-in provider". The e-mail goes to the address of the account,
   whatever the address of the provider account.
-- **Frame of the security e-mails.** "Security · always sent" ("Sécurité · toujours envoyé", the
-  label of the artboard) in the header; "Security e-mail about your account: it cannot be turned off."
-  ("E-mail de sécurité lié à votre compte : il ne peut pas être désactivé.") in the footer; no
+- **Frame of the security e-mails.** "Security · always sent" (the
+  label of the artboard) in the header; "Security e-mail about your account: it cannot be turned off." in the
+  footer; no
   `List-Unsubscribe`, since nothing can turn them off. The code e-mails share it.
 - **Send window of the notices.** The contracts give the notices no expiry; this service sends one
   within a day of its event (`noticeWindow`) and skips it after: a day covers the retries and an
   outage of the SMTP server, and bounds how long the address, the device and the IP address wait
   in `pending_security_emails`.
-- **Dates.** In the time zone of the account (`timeZone` of the event), "(heure de Paris)" or
-  "(Paris time)" for Paris as the mockup writes it and the offset elsewhere ("(UTC−5)", in both
+- **Dates.** In the time zone of the account (`timeZone` of the event), "(Paris time)" or its French
+  equivalent for Paris as the mockup writes it and the offset elsewhere ("(UTC−5)", in both
   languages); a zone the runtime does not know reads as Paris. English dates read "November 9, 2026
-  at 2:10 PM", French ones "9 novembre 2026 à 14:10". The expiry of an invitation is the day in
+  at 2:10 PM", French ones put the day first and use a 24-hour clock. The expiry of an invitation is the day in
   Paris in either language.
 - **Language.** English is the default language; French only for a well-formed French language tag
   (`fr`, or `fr-` followed by subtags of 1 to 8 letters or digits, whatever its case), any other
@@ -403,11 +402,11 @@ transaction, under the lock that orders it with the tombstone.
   the English copy is its source, with the names of the web application ("Administrator", "Member",
   "Guest", "Backup codes", "7 unused codes out of 10", "Former member").
 - **Links.** `WEB_APP_URL` (default `http://app.cadenway.localhost`, the local stack) builds
-  `List-Unsubscribe`, the "Ouvrir la page de connexion" button (`/login/code`, the link of the
-  mockup), the "Rejoindre" button (`/invite/<invitationId>`, the link the contract of
-  `invitation.issued.v1` describes), the reset link (`/reset#token=<token>`), "Sécuriser mon
-  compte" (`/forgot`), "Vérifier mes sessions", "Gérer la vérification en deux étapes" and "Gérer
-  les fournisseurs de connexion" (`/account/security`) and "Annuler la suppression" (`/account`), the paths of the artboard and
+  `List-Unsubscribe`, the "Open the sign-in page" button (`/login/code`, the link of the
+  mockup), the "Join" button (`/invite/<invitationId>`, the link the contract of
+  `invitation.issued.v1` describes), the reset link (`/reset#token=<token>`), "Secure my
+  account" (`/forgot`), "Check my sessions", "Manage two-step verification" and "Manage
+  sign-in providers" (`/account/security`) and "Cancel the deletion" (`/account`), the paths of the artboard and
   of the contracts.
 - **SMTP.** `nodemailer`, one connection per e-mail, 10-second connection and greeting timeouts,
   implicit TLS on port 465 and mandatory STARTTLS elsewhere, with certificate verification.
