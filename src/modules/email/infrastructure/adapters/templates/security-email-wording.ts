@@ -9,7 +9,7 @@ import type { EmailLocale } from './email-locale.js';
  *
  * @description
  * The values of a security template, worded in the language of the e-mail: in French as the
- * "Compte et sécurité" e-mails of the Emails artboard say them, or in English. Plain text: the
+ * "Account and security" e-mails of the Emails artboard say them, or in English. Plain text: the
  * HTML part escapes them, the subject and the text part do not.
  *
  * @type {Readonly<Record<string, string | number>>}
@@ -20,7 +20,7 @@ export type SecurityEmailContext = Readonly<Record<string, string | number>>;
  * Constant PARIS
  *
  * @description
- * Time zone of the mockup ("heure de Paris") and of every example account, used when the time
+ * Time zone of the mockup and of every example account, used when the time
  * zone of the event is unknown to the runtime.
  *
  * @type {string}
@@ -41,7 +41,7 @@ const DAY_MS: number = 86_400_000;
  * Interface DeviceTypeLabel
  *
  * @description
- * How a row names a device type alone ("Mobile") and after a browser ("Firefox sur un mobile").
+ * How a row names a device type alone ("Mobile") and after a browser ("Firefox on a phone").
  */
 interface DeviceTypeLabel {
   // #region Properties
@@ -60,7 +60,7 @@ interface DeviceTypeLabel {
    * Property after
    *
    * @description
-   * The device type after a browser: "a computer", "un ordinateur".
+   * The device type after a browser: "a computer" in English.
    *
    * @type {string}
    * @readonly
@@ -93,7 +93,7 @@ interface SecurityWords {
    * Property on
    *
    * @description
-   * The word between a browser and its system: "on", "sur".
+   * The word between a browser and its system: "on" in English.
    *
    * @type {string}
    * @readonly
@@ -173,8 +173,8 @@ const WORDS: Readonly<Record<EmailLocale, SecurityWords>> = {
  *
  * @description
  * Backup codes a setup or a regeneration gives, the most an account holds (`backupCodesRemaining`
- * of `user.two-step-verification-changed.v1`, "7 codes inutilisés sur 10" of Compte › Sécurité et
- * connexion).
+ * of `user.two-step-verification-changed.v1`, "7 unused codes out of 10" of Account › Security and
+ * sign-in).
  *
  * @type {number}
  */
@@ -184,7 +184,7 @@ const BACKUP_CODE_COUNT: number = 10;
  * Constant PROVIDER_NAMES
  *
  * @description
- * The name of each sign-in provider, as the sign-in screen and "Fournisseurs de connexion" write
+ * The name of each sign-in provider, as the sign-in screen and "Sign-in providers" write
  * it, the same in both languages.
  *
  * @type {Readonly<Record<SignInProvider, string>>}
@@ -252,7 +252,7 @@ interface ZonedParts {
    * Property zone
    *
    * @description
-   * The time zone as the e-mail names it: "Paris time" or "heure de Paris" for Paris, as the
+   * The time zone as the e-mail names it: "Paris time" or its French translation for Paris, as the
    * mockup, else the offset at that instant ("UTC−5", "UTC").
    *
    * @type {string}
@@ -332,7 +332,7 @@ function zonedParts(instant: Date, timeZone: string, locale: EmailLocale): Zoned
  * @description
  * The row "Date" of a security e-mail, in the time zone of the account, with the zone named as the
  * mockup does for Paris and by its offset elsewhere: "November 9, 2026 at 2:07 PM (Paris time)",
- * "9 novembre 2026 à 14:07 (heure de Paris)", "9 novembre 2026 à 08:07 (UTC−5)".
+ * or "November 9, 2026 at 3:07 AM (UTC−5)"; the French form puts the day first.
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
@@ -350,8 +350,8 @@ export function dateTimeLabel(instant: Date, timeZone: string, locale: EmailLoca
  * Function shortDateTimeLabel
  *
  * @description
- * The date of the preheader of "Nouvelle connexion", without the year: "November 9 at 8:42 AM",
- * "9 novembre à 08:42".
+ * The date of the preheader of "New sign-in", without the year: "November 9 at 8:42 AM"; the French form
+ * puts the day first.
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
@@ -369,7 +369,7 @@ export function shortDateTimeLabel(instant: Date, timeZone: string, locale: Emai
  * Function dayLabel
  *
  * @description
- * A day in the time zone of the account: "December 9, 2026", "9 décembre 2026", "1er janvier 2027".
+ * A day in the time zone of the account: "December 9, 2026"; the French form puts the day first.
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
@@ -387,8 +387,8 @@ export function dayLabel(instant: Date, timeZone: string, locale: EmailLocale): 
  * Function dayMonthLabel
  *
  * @description
- * A day without its year, as the heading of "Suppression du compte" says it: "December 9",
- * "9 décembre".
+ * A day without its year, as the heading of "Account deletion" says it: "December 9"; the French
+ * form puts the day first.
  *
  * @param {Date} instant - The instant.
  * @param {string} timeZone - Time zone of the account; Paris when unknown.
@@ -437,8 +437,8 @@ function operatingSystemOf(os: string, version: string | null): string {
  * Function deviceLabel
  *
  * @description
- * The row of the device: the browser on the operating system, as "Firefox sur Windows 11" in the
- * mockup ("Firefox on Windows 11" in English), without the version of the browser the mockup does
+ * The row of the device: the browser on the operating system, as "Firefox on Windows 11" in the
+ * mockup, without the version of the browser the mockup does
  * not show. When identity-service could not read a part of the `User-Agent`, the row says what is
  * known: "Firefox on a phone", "Unknown browser on Windows", "Tablet", or "Unknown device".
  *
@@ -465,13 +465,13 @@ export function deviceLabel(client: SecurityEmailClient, locale: EmailLocale): s
  * Function subjectDevice
  *
  * @description
- * The device of the subject of "Nouvelle connexion depuis Safari sur iPhone": the browser and the
+ * The device of the subject of "New sign-in from Safari on iPhone": the browser and the
  * operating system without versions, or empty when either is unknown, in which case the template
  * falls back on a subject without device.
  *
  * @param {SecurityEmailClient} client - The browser of the event.
  * @param {EmailLocale} locale - Language of the e-mail.
- * @returns {string} "Safari on iOS", "Safari sur iOS", or empty.
+ * @returns {string} "Safari on iOS", translated in French, or empty.
  */
 export function subjectDevice(client: SecurityEmailClient, locale: EmailLocale): string {
   return client.browser !== null && client.os !== null
@@ -483,10 +483,10 @@ export function subjectDevice(client: SecurityEmailClient, locale: EmailLocale):
  * Function closedSessionsLabel
  *
  * @description
- * What the "Mot de passe modifié" e-mail says of the closed sessions, after "For your security, "
- * or "Par sécurité, ", from what actually happened instead of the mockup's fixed "vos 3 autres
- * sessions ont été fermées" (decision 3 of the account security brief): a change keeps every
- * session, a reset closes the other sessions unless the person unticked "Fermer mes autres
+ * What the "Password changed" e-mail says of the closed sessions, after "For your security, "
+ * or its French translation, from what actually happened instead of the mockup's fixed "your 3 other
+ * sessions were closed" (decision 3 of the account security brief): a change keeps every
+ * session, a reset closes the other sessions unless the person unticked "Close my other
  * sessions". Empty when none was closed, in which case the template says the other sessions stay
  * open, the wording of the reset screen.
  *
@@ -517,9 +517,9 @@ export function closedSessionsLabel(
  * Function generatedCodesLabel
  *
  * @description
- * The row of the backup codes of "Vérification en deux étapes activée", from the backup codes the
- * event counts: "10 codes generated", or "10 codes générés" as the mockup says it, singular below
- * two in French as French counts, and for one in English.
+ * The row of the backup codes of "Two-step verification enabled", from the backup codes the
+ * event counts: "10 codes generated", or its French translation as the mockup says it, singular
+ * below two in French as French counts, and for one in English.
  *
  * @param {number} count - Backup codes not used yet (`backupCodesRemaining`).
  * @param {EmailLocale} locale - Language of the e-mail.
@@ -537,7 +537,7 @@ export function generatedCodesLabel(count: number, locale: EmailLocale): string 
  *
  * @description
  * The row of the backup codes of the regenerated codes, the wording of the row "Backup codes" of
- * Account › Security and sign-in: "7 unused codes out of 10", "7 codes inutilisés sur 10".
+ * Account › Security and sign-in: "7 unused codes out of 10", or its French translation.
  *
  * @param {number} count - Backup codes not used yet (`backupCodesRemaining`).
  * @param {EmailLocale} locale - Language of the e-mail.
@@ -584,12 +584,12 @@ function clientValues(
  * Words a security message for its template, in the language of the e-mail. The links point to
  * the web application: the reset page with the token in the fragment (`/reset#token=…`, so that no
  * server receives or logs it), the forgotten-password page (`/forgot`), the sessions and the
- * two-step verification (`/account/security`, Compte › Sécurité et connexion) and the profile
+ * two-step verification (`/account/security`, Account › Security and sign-in) and the profile
  * (`/account`), the paths of the Emails artboard and of the contracts. The two-step e-mails link
  * to `/account/security` only: the backup codes are shown once, when they are generated, so no
  * link promises to show them again. An empty `securityKeyName` makes the key e-mails name no key.
- * The e-mails of a sign-in provider link to `/account/security` too, where "Fournisseurs de
- * connexion" lists the links; an empty `providerName` names the provider generically and an empty
+ * The e-mails of a sign-in provider link to `/account/security` too, where "Sign-in
+ * providers" lists the links; an empty `providerName` names the provider generically and an empty
  * `accountLabel` names no provider account.
  *
  * @param {SecurityEmailMessage} message - What the e-mail says.

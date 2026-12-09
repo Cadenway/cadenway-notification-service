@@ -12,7 +12,7 @@ const input = {
   userId: '019a7000-1a2b-7c3d-8e4f-5a6b7c8d9e03',
   taskId: '019a7000-1a2b-7c3d-8e4f-5a6b7c8d9e05',
   remindAt,
-  note: 'Relancer Léa pour les maquettes',
+  note: 'Follow up with Léa about the mockups',
 };
 
 describe('Reminder', () => {
@@ -56,11 +56,11 @@ describe('Reminder', () => {
 
   it('preserves the current schedule and firing on note edits and exact repeats', () => {
     const initial = Reminder.schedule(input, now);
-    const edited = initial.changeNote('Relancer Léa');
+    const edited = initial.changeNote('Follow up with Léa');
     const { reminder } = edited.fireIfDue(1, remindAt);
 
     expect(edited.snapshot).toMatchObject({ version: 2, scheduleVersion: 1 });
-    expect(reminder.setSchedule(remindAt, 'Relancer Léa', remindAt + 1)).toBe(reminder);
+    expect(reminder.setSchedule(remindAt, 'Follow up with Léa', remindAt + 1)).toBe(reminder);
     expect(reminder.snooze(remindAt, remindAt + 1)).toBe(reminder);
     const cleared = reminder.setSchedule(remindAt, null, remindAt + 1);
     expect(cleared.snapshot).toMatchObject({

@@ -169,7 +169,7 @@ describe('OneTimeCodeIssuedHandler', () => {
     for (const subscription of subscriptions) expect(subscription.schemas).toBe(eventSchemas);
   });
 
-  it('sends the "Confirmation de l’adresse" e-mail with the code for a sign-up code', async () => {
+  it('sends the "Address confirmation" e-mail with the code for a sign-up code', async () => {
     await deliver(issuedEvent());
     await workQueue();
 
@@ -182,7 +182,7 @@ describe('OneTimeCodeIssuedHandler', () => {
     expect(sender.sent[0]?.text).toContain('    482 913\n');
   });
 
-  it('sends the "Code de connexion" e-mail for a sign-in code', async () => {
+  it('sends the "Sign-in code" e-mail for a sign-in code', async () => {
     await deliver(issuedEvent({ purpose: 'sign-in' }));
     await workQueue();
 

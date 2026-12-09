@@ -81,8 +81,8 @@ export class OneTimeCode {
    * Method display
    *
    * @description
-   * The code as the e-mail shows it, in two groups of three digits: `482 913` (the "Code de
-   * connexion" e-mail of the mockup, and the description of `code` in the contract).
+   * The code as the e-mail shows it, in two groups of three digits: `482 913` (the "Sign-in
+   * code" e-mail of the mockup, and the description of `code` in the contract).
    *
    * @returns {string} The grouped digits.
    */

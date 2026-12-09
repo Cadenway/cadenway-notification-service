@@ -27,7 +27,7 @@ export interface InvitationEmailContext {
    * Property inviterFirstName
    *
    * @description
-   * First word of the name of the inviter, for "Vous ne connaissez pas Hugo ?".
+   * First word of the name of the inviter, for "Don’t know Hugo?".
    *
    * @type {string}
    * @readonly
@@ -71,7 +71,7 @@ export interface InvitationEmailContext {
    * Property ofOrganization
    *
    * @description
-   * The organization after "un membre" in French: "d’Atelier Nord", "de Studio Nord"; the name alone
+   * The organization after "a member of" in French: "d’Atelier Nord", "de Studio Nord"; the name alone
    * in English.
    *
    * @type {string}
@@ -94,8 +94,7 @@ export interface InvitationEmailContext {
    * Property roleLabel
    *
    * @description
-   * The proposed role: "Administrator", "Member" or "Guest", "Administrateur", "Membre" or
-   * "Invité" in French.
+   * The proposed role: "Administrator", "Member" or "Guest", translated in French.
    *
    * @type {string}
    * @readonly
@@ -117,7 +116,7 @@ export interface InvitationEmailContext {
    * Property invitationUrl
    *
    * @description
-   * Target of the "Rejoindre" button: `<web application>/invite/<invitationId>`.
+   * Target of the "Join" button: `<web application>/invite/<invitationId>`.
    *
    * @type {string}
    * @readonly
@@ -132,7 +131,7 @@ export interface InvitationEmailContext {
  * @description
  * The names of the roles an invitation proposes, in each language: the English names of the role
  * select of the web application (Organization › Members), and the French ones of the mockup
- * (Organisation › Membres) and of the "Rôle proposé : Membre." of the "Invitation" e-mail.
+ * and of the proposed role of the "Invitation" e-mail.
  *
  * @type {Readonly<Record<EmailLocale, Readonly<Record<InvitationRole, string>>>>}
  */
@@ -146,7 +145,7 @@ const ROLE_LABELS: Readonly<Record<EmailLocale, Readonly<Record<InvitationRole, 
  *
  * @description
  * Time zone of the dates of the e-mail. The invitee may have no account, so no time zone of their
- * own: the e-mail uses Paris, the time zone of the mockup ("heure de Paris") and of every example
+ * own: the e-mail uses Paris, the time zone of the mockup and of every example
  * account.
  *
  * @type {string}
@@ -227,7 +226,7 @@ function wordsOf(name: string): readonly string[] {
  *
  * @description
  * The day of an instant in Paris, in French, with "1er" for the first of the month as French
- * writes it: "16 novembre 2026", "1er décembre 2026".
+ * writes it, with the day first and a lowercase month name.
  *
  * @param {Date} instant - The instant.
  * @returns {string} The day, month and year.
@@ -260,7 +259,7 @@ export function initialsOf(name: string): string {
  * Function firstNameOf
  *
  * @description
- * The first word of a full name, as the mockup says "Vous ne connaissez pas Hugo ?" for Hugo
+ * The first word of a full name, as the mockup says "Don’t know Hugo?" for Hugo
  * Durand.
  *
  * @param {string} name - The full name.
@@ -288,8 +287,7 @@ export function ofOrganization(name: string): string {
  * Function memberCountLabel
  *
  * @description
- * The member count of the header of the e-mail: "18 members", "1 member", or "18 membres",
- * "1 membre" in French. The space count of the mockup ("· 6 espaces") is left out: the event does
+ * The member count of the header of the e-mail: "18 members", "1 member", or their French translations. The space count of the mockup is left out: the event does
  * not carry it.
  *
  * @param {number} count - Members that take a seat.
@@ -321,7 +319,7 @@ export function roleLabel(role: InvitationRole, locale: EmailLocale): string {
  *
  * @description
  * The day an invitation expires, in Paris, in the language of the e-mail: "November 16, 2026" in
- * English, "16 novembre 2026" ("1er décembre 2026") in French.
+ * English, with the day first and a lowercase month name in French.
  *
  * @param {Date} instant - When the invitation expires.
  * @param {EmailLocale} locale - Language of the e-mail.

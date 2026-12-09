@@ -48,7 +48,7 @@ export class CodeValidity {
    *
    * @description
    * How long the code is valid from its issue, in whole minutes and at least 1: the "10" of
-   * "Valable 10 minutes, une seule fois". Rounded, so a few milliseconds between the two instants
+   * "Valid for 10 minutes, single use". Rounded, so a few milliseconds between the two instants
    * of the event do not turn 10 minutes into 9.
    *
    * @type {number}

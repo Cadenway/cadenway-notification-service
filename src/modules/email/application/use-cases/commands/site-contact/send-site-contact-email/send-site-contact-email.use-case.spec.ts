@@ -11,7 +11,7 @@ describe('SendSiteContactEmail', () => {
       supportAddress: 'support@example.test',
       replyTo: 'camille@example.test',
       subject: 'login',
-      message: 'Je ne peux plus me connecter.',
+      message: 'I can no longer sign in.',
     } as const;
 
     await action.execute(input);
@@ -34,7 +34,7 @@ describe('SendSiteContactEmail', () => {
         supportAddress: 'support@example.test',
         replyTo: 'camille@example.test',
         subject: 'other',
-        message: 'Je souhaite contacter le support.',
+        message: 'I want to contact support.',
       }),
     ).rejects.toBe(failure);
   });

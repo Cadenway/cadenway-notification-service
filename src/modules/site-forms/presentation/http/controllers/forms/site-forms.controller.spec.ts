@@ -25,7 +25,7 @@ const newsletterPath = '/internal/v1/newsletter-subscriptions';
 const body = {
   email: 'camille.martin@ateliernord.fr',
   subject: 'login',
-  message: 'Je ne parviens plus à me connecter à mon compte.',
+  message: 'I can’t sign in to my account anymore.',
 };
 
 describe('SiteFormsController', () => {

@@ -593,7 +593,7 @@ describe('security e-mails', () => {
     expect(message.MessageID).toBe(`${deliveries[0]?.id ?? ''}@cadenway.localhost`);
   });
 
-  it('sends "Mot de passe modifié" with the sessions the reset actually closed', async () => {
+  it('sends "Password changed" with the sessions the reset actually closed', async () => {
     const changed = issued('user.password-changed.v1', {
       version: 4,
       method: 'reset',

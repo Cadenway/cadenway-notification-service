@@ -43,7 +43,7 @@ const invitationId: string = '01938f71-5d0b-7c3e-9a51-2f0c4b8d7e10';
  *
  * @description
  * The `invitation.issued.v1` event of the mockup, valid against the schema of the contract: Hugo
- * Durand invites Marc Roux to join Atelier Nord (18 members) as Membre, for 7 days.
+ * Durand invites Marc Roux to join Atelier Nord (18 members) as a member, for 7 days.
  *
  * @param {Partial<InvitationIssuedV1>} overrides - Fields to change.
  * @returns {InvitationIssuedV1} The event.

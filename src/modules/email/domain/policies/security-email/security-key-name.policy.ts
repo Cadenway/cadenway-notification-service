@@ -4,7 +4,7 @@
  * @description
  * What the name of a security key may look like to be shown: a letter or a digit, then up to 59
  * letters, digits, spaces, apostrophes, dots, commas, hyphens, underscores, parentheses, plus,
- * ampersand or number signs ("YubiKey 5C NFC", "Touch ID (MacBook Air)", "Clé de Camille").
+ * ampersand or number signs ("YubiKey 5C NFC", "Touch ID (MacBook Air)", "Camille's key").
  *
  * @type {RegExp}
  */

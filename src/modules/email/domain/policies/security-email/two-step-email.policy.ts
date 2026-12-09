@@ -27,7 +27,7 @@ const TWO_STEP_TEMPLATES: ReadonlyMap<string, TwoStepEmailTemplate> = new Map<
  * @description
  * The security e-mail a change of the two-step verification of an account asks for: one per
  * `change` of `user.two-step-verification-changed.v1` (asyncapi/identity-service.yaml of
- * `@cadenway/contracts` 0.8.0), `enabled` being the "Vérification en deux étapes activée" of the
+ * `@cadenway/contracts` 0.8.0), `enabled` being the "Two-step verification enabled" of the
  * Emails artboard and the others new copy. The contract lets later versions add values without a
  * new event version (an administrator's reset, for example) and asks a consumer to send no e-mail
  * for a value it does not know: such a change has no template.

@@ -16,7 +16,7 @@ and [Codex](.codex/README.md) for agents, skills, commands and hooks.
   before adding or changing either.
 - For product decisions, use the repository's section of the repositories document and the
   integration guide's data model. See [References](#references).
-- The mockup screens this service serves: Inbox popover, reminders of the task detail, Compte › Notifications, the Emails artboard.
+- The mockup screens this service serves: Inbox popover, reminders of the task detail, Account › Notifications, the Emails artboard.
 - Use `package.json` for available scripts and versions. Keep versions in the manifest.
 
 ## What this repository is

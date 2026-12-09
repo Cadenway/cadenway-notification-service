@@ -47,7 +47,7 @@ const HANDLERS: Readonly<Record<'linked' | 'unlinked', string>> = {
  *
  * @description
  * Consumes the two events of identity-service that report a link of a sign-in provider made or
- * removed, each asking for one security e-mail ("Sécurité · toujours envoyé"), one durable consumer
+ * removed, each asking for one security e-mail ("Security · always sent"), one durable consumer
  * per event, read from `EVENTS` on `evt.<name>`:
  *
  * - `user.sign-in-provider-linked.v1`, consumer

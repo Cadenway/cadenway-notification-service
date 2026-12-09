@@ -73,14 +73,14 @@ describe('RequestCodeEmail', () => {
       issuedCode({
         recipient: {
           email: 'camille.martin@ateliernord.fr',
-          name: 'Camille\r\nVotre compte est suspendu.‮',
+          name: 'Camille\r\nYour account is suspended.‮',
         },
       }),
     );
 
     const deliveryId: string = result.outcome === 'queued' ? result.deliveryId : '';
     expect(deliveries.contents.get(deliveryId)?.recipientName).toBe(
-      'Camille Votre compte est suspendu.',
+      'Camille Your account is suspended.',
     );
   });
 

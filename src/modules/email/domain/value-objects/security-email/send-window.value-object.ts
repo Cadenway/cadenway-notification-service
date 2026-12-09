@@ -60,7 +60,7 @@ export class SendWindow {
    * Property minutes
    *
    * @description
-   * Length of the window in whole minutes and at least 1: the "30" of "Le lien expire dans 30
+   * Length of the window in whole minutes and at least 1: the "30" of "The link expires in 30
    * minutes". Rounded, so a few milliseconds between the two instants of the event do not turn 30
    * minutes into 29.
    *

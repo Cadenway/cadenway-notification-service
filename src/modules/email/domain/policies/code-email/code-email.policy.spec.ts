@@ -82,14 +82,14 @@ describe('decideCodeEmail', () => {
   const validity: CodeValidity = CodeValidity.between(issuedAt, expiresAt);
   const beforeExpiry: Date = new Date('2026-11-09T13:08:00.000Z');
 
-  it('sends the "Confirmation de l’adresse" e-mail for a sign-up code', () => {
+  it('sends the "Address confirmation" e-mail for a sign-up code', () => {
     expect(decideCodeEmail('email-verification', validity, beforeExpiry)).toEqual({
       kind: 'send',
       template: 'email-verification',
     });
   });
 
-  it('sends the "Code de connexion" e-mail for a sign-in code', () => {
+  it('sends the "Sign-in code" e-mail for a sign-in code', () => {
     expect(decideCodeEmail('sign-in', validity, beforeExpiry)).toEqual({
       kind: 'send',
       template: 'sign-in',

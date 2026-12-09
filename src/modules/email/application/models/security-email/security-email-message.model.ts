@@ -12,8 +12,7 @@ export interface SecurityEmailMessage {
    * Property recipientEmail
    *
    * @description
-   * Address the e-mail goes to, which the reset e-mail names ("Une réinitialisation a été demandée
-   * pour …").
+   * Address the e-mail goes to, which the reset e-mail names ("A reset was requested for …").
    *
    * @type {string}
    * @readonly

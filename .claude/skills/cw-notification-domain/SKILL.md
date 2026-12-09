@@ -19,13 +19,13 @@ Everything that tells someone something: in the app, by email or on mobile.
 
 **External systems**: Email provider, mobile push.
 
-**Mockup screens**: Inbox popover, reminders of the task detail, Compte › Notifications, the Emails artboard.
+**Mockup screens**: Inbox popover, reminders of the task detail, Account › Notifications, the Emails artboard.
 
 ## Rules this service guards
 
 - Security emails are always sent; notification emails respect preferences and Do not disturb.
 - Reminder presets: in 1 hour, this afternoon, tomorrow, next week, the day before the due date, or a chosen date and time (no time in the past).
-- An email that can be turned off carries `List-Unsubscribe`, to Compte › Notifications, and its one-click form; a notification email also shows the manage-notifications link in its footer. A security email ("Sécurité · toujours envoyé") carries neither header nor link: it cannot be turned off.
+- An email that can be turned off carries `List-Unsubscribe`, to Account › Notifications, and its one-click form; a notification email also shows the manage-notifications link in its footer. A security email ("Security · always sent") carries neither header nor link: it cannot be turned off.
 
 ## Notes
 

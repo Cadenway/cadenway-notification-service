@@ -235,7 +235,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 /**
  * Names the UTC calendar month of a monthly allowance and the first day of the next month, when
  * Billing starts counting again from zero: `December 2026` and `January 1, 2027` in English,
- * `décembre 2026` and `1er janvier 2027` in French.
+ * the French form puts the day first, with a lowercase month name.
  */
 function quotaPeriod(
   locale: EmailLocale,
@@ -420,7 +420,7 @@ export class HandlebarsEmailRenderer
    * Method renderSecurityEmail
    *
    * @description
-   * Renders a security e-mail of the "Compte et sécurité" group in the language of the message
+   * Renders a security e-mail of the "Account and security" group in the language of the message
    * (French for a French tag, English otherwise): the template of its details, the rows "Device",
    * "IP address" and "Date" in the time zone of the account (Paris when unknown), the reset link
    * with its token in the fragment, the name of a security key. The values are escaped in the HTML
@@ -560,7 +560,7 @@ export class HandlebarsEmailRenderer
    *
    * @description
    * Renders an e-mail of the deletion of an organization to its owner, new copy in the style of
-   * "Suppression du compte" of the Emails artboard, in English or, for a French account, in French:
+   * "Account deletion" of the Emails artboard, in English or, for a French account, in French:
    * the scheduling with the day of the deletion in the owner's time zone, the delay and the
    * "Cancel deletion" button to the organization picker (`/organizations`); the cancellation,
    * which names the organization when its scheduling was seen; the final deletion. The name is

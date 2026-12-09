@@ -14,7 +14,7 @@ export const activityEmailPageSize = 100;
 
 /**
  * Plans the earliest permitted occurrence at or after the supplied cutoff (epoch milliseconds).
- * Compte › Notifications and public `inbox.yaml` set immediate activity email, weekday digests at
+ * Account › Notifications and public `inbox.yaml` set immediate activity email, weekday digests at
  * 09:00, or Monday digests at 09:00. Security email has its own policy. The current account time
  * zone applies, with the documented Identity account default when absent.
  *

@@ -35,7 +35,7 @@ export function noticeWindow(occurredAt: Date): SendWindow {
  *
  * @description
  * Decides whether a security e-mail leaves. A security e-mail is always sent: no preference, Do not
- * disturb or digest applies (cw-notification-domain, "Sécurité · toujours envoyé" of the Emails
+ * disturb or digest applies (cw-notification-domain, "Security · always sent" of the Emails
  * artboard). It is skipped only when the event asks for no e-mail this version knows (a `change`
  * of `user.two-step-verification-changed.v1` added later, for which the contract asks a consumer
  * to send nothing), or when its window closed: the contract of `password-reset-link.issued.v1`

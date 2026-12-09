@@ -7,11 +7,11 @@ import type { SiteContactEmailSender } from '../../../application/ports/outbound
 import type { SendSiteContactEmailInput } from '../../../application/use-cases/commands/site-contact/send-site-contact-email/send-site-contact-email.input.js';
 
 const siteContactSubjects = {
-  login: 'Support · Connexion',
-  mfa: 'Support · Double authentification',
-  org: 'Support · Organisation',
-  data: 'Support · Données personnelles',
-  other: 'Support · Autre demande',
+  login: 'Support · Sign-in',
+  mfa: 'Support · Two-step verification',
+  org: 'Support · Organization',
+  data: 'Support · Personal data',
+  other: 'Support · Other request',
 } as const satisfies Record<SendSiteContactEmailInput['subject'], string>;
 
 /**
@@ -108,8 +108,8 @@ const SENDER_NAME: string = 'Cadenway';
  * Constant MANAGE_NOTIFICATIONS_PATH
  *
  * @description
- * Path of Compte › Notifications in the web application, the target of `List-Unsubscribe` (the
- * "Gérer mes notifications" link of the Emails artboard).
+ * Path of Account › Notifications in the web application, the target of `List-Unsubscribe` (the
+ * "Manage notifications" link of the Emails artboard).
  *
  * @type {string}
  */
@@ -295,7 +295,7 @@ export class EmailNotSentError extends Error {
  *
  * - Port 465 opens in TLS; another port upgrades with STARTTLS when offered, and requires it as
  *   soon as an account is set, so a password never crosses in clear.
- * - An e-mail that can be turned off carries `List-Unsubscribe`, to Compte › Notifications of the
+ * - An e-mail that can be turned off carries `List-Unsubscribe`, to Account › Notifications of the
  *   web application, and its one-click form `List-Unsubscribe-Post`; a security e-mail, always
  *   sent, carries neither (cw-email-templates).
  * - The `Message-ID` is derived from the id of the delivery, so two attempts of the same delivery
